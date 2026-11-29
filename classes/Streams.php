@@ -3172,6 +3172,7 @@ abstract class Streams extends Base_Streams
 	 * @param {callable} [$options.filter] Optional function to call to filter the relations. It should return a filtered array of relations.
 	 * @param {array} [$options.dontFilterUsers] Pass true to skip filtering using Users/filter/users event
 	 * @param {array} [$options.alsoFilterOwnStreams] If filtering streams using Users/filter/users event, pass true to filter even streams published by category publisher
+	 * @param {array} [$options.requireReadLevel="see"] Override this if you want to filter by a different readlevel. This setting is ignored in relationsOnly mode
 	 * @param {boolean} [$options.skipAccess=false] If true, skips the access checks and just fetches the relations and related streams
 	 * @param {array} [$options.skipFields] Optional array of field names. If specified, skips these fields when fetching streams
 	 * @param {array} [$options.skipTypes] Optional array of ($streamName => $relationTypes) to skip when fetching relations.
@@ -3538,27 +3539,10 @@ abstract class Streams extends Base_Streams
 		);
 
 		// Drop related streams the user cannot even see, and their relations.
-		//
 		// Only reachable when the streams have already been fetched — the
 		// relationsOnly path returns above, so nothing is fetched merely to
 		// test it and this costs no extra query. That is the whole reason it
 		// can be on by default.
-		//
-		// 'see' is the threshold because below it there is nothing to render:
-		// no icon, no title, so a preview tool activates into an empty box and
-		// the stream name goes into the page source for no benefit. At 'see'
-		// or above a listing entry is meaningful, even if the content is not
-		// readable.
-		//
-		// Returning fewer rows than exist is not a new liberty here: the
-		// Users/filter/users event above already removes relations.
-		// One option: the level a related stream must reach to be returned.
-		// 'see' by default, because below it there is no icon and no title,
-		// so a listing entry has nothing to render. Pass false or null to
-		// return everything the relations point at.
-		// array_key_exists rather than Q::ifset: ifset treats an explicit null
-		// as absent and would hand back the 'see' default, so false disabled
-		// the filter and null did not. Both are falsy; both should disable.
 		$level = array_key_exists('requireReadLevel', $options)
 			? $options['requireReadLevel']
 			: 'see';
