@@ -5508,7 +5508,11 @@ abstract class Streams extends Base_Streams
 			$userIds = array_diff($raw_userIds, $alreadyParticipating);
 		}
 
-		if (!empty($options['appUrl'])) {
+		// /i/<token> redirects to appUrl with the still-pending token appended,
+		// so an appUrl the caller points elsewhere would hand that token, and
+		// the sign-in it grants, to another site
+		if (!empty($options['appUrl'])
+		and Streams_Invite::isAppUrl($options['appUrl'])) {
 			$appUrl = $options['appUrl'];
 		} else {
 			$appUrl = $stream->url();
