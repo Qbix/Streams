@@ -121,6 +121,11 @@ Q.Tool.define("Streams/related", function _Streams_related_tool (options) {
 	}
 
 	tool.previewElements = {};
+	// Q/tabs retain tears tools down via Q.Tool.remove but keeps the DOM
+	// (see Q/columns retain comment). On restore we reconstruct here while
+	// old .Streams_related_stream children still exist — adopt them so the
+	// first refresh does not append duplicates.
+	tool._adoptExistingPreviews();
 
 	state.publisherId = state.publisherId || state.stream.fields.publisherId;
 	state.streamName = state.streamName || state.stream.fields.name;
@@ -304,8 +309,17 @@ Q.Tool.define("Streams/related", function _Streams_related_tool (options) {
 			entering = Q.diff(result.relatedStreams, tsr.relatedStreams, comparator);
 			updating = Q.diff(result.relatedStreams, entering, exiting, comparator);
 		} else {
-			exiting = updating = [];
-			entering = result.relatedStreams;
+			// After tab retain restore, previewElements may already track DOM
+			// orphans even though state.result was reset with the new tool.
+			var previous = tool._relatedStreamsFromPreviews();
+			if (!Q.isEmpty(previous)) {
+				exiting = partial ? null : Q.diff(previous, result.relatedStreams, comparator);
+				entering = Q.diff(result.relatedStreams, previous, comparator);
+				updating = Q.diff(result.relatedStreams, entering, exiting, comparator);
+			} else {
+				exiting = updating = [];
+				entering = result.relatedStreams;
+			}
 		}
 		tool.state.onUpdate.handle.apply(tool, [result, entering, exiting, updating]);
 		Q.handle(onUpdate, tool, [result, entering, exiting, updating]);
@@ -1166,6 +1180,53 @@ Q.Tool.define("Streams/related", function _Streams_related_tool (options) {
 				delete this.previewElements[publisherId];
 			}
 		}
+	},
+
+	/**
+	 * Map existing .Streams_related_stream children into previewElements.
+	 * Used after Q/tabs retain restore (tools removed, DOM kept).
+	 * @method _adoptExistingPreviews
+	 * @private
+	 */
+	_adoptExistingPreviews: function () {
+		var tool = this;
+		var container = tool._container()[0];
+		if (!container) {
+			return;
+		}
+		Q.each(container.querySelectorAll('.Streams_related_stream'), function () {
+			if ($(this).closest('.Streams_related_tool')[0] !== tool.element) {
+				return;
+			}
+			var publisherId = this.getAttribute('data-publisherId');
+			var streamName = this.getAttribute('data-streamName');
+			if (publisherId && streamName
+			&& !Q.getObject([publisherId, streamName], tool.previewElements)) {
+				tool._rememberPreview(publisherId, streamName, this);
+			}
+		});
+	},
+
+	/**
+	 * Build a relatedStreams-like map from previewElements for diffing when
+	 * state.result is empty but retained DOM previews were adopted.
+	 * @method _relatedStreamsFromPreviews
+	 * @private
+	 * @return {Object}
+	 */
+	_relatedStreamsFromPreviews: function () {
+		var streams = {};
+		Q.each(this.previewElements, function (publisherId) {
+			Q.each(this, function (streamName, element) {
+				if (!element) {
+					return;
+				}
+				streams[Streams.key(publisherId, streamName)] = {
+					fields: { publisherId: publisherId, name: streamName }
+				};
+			});
+		});
+		return streams;
 	},
 
 	_exitingKeys: function (exiting) {
