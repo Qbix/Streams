@@ -1,0 +1,19 @@
+{
+  "Streams": {
+    "embed": {
+      "types": {
+        "Streams/post": {
+          "html": "<article class=\"Embed_card Embed_post\"><header class=\"Embed_header\"><users-avatar user-id=\"@{page.stream.publisherId}\" size=\"40\"></users-avatar><strong class=\"Embed_title\">@{page.stream.title}</strong><time class=\"Embed_time\" datetime=\"@{page.stream.createdTime}\">@{page.stream.createdTime}</time></header><div class=\"Embed_body\"><p>@{page.stream.content}</p></div></article>"
+        },
+
+        "Streams/event": {
+          "html": "<article class=\"Embed_card Embed_event\"><header class=\"Embed_header\"><h2 class=\"Embed_title\">@{page.event.title}</h2><time class=\"Embed_time\" datetime=\"@{page.event.startTime}\">@{page.event.startTime}</time></header><q-if test=\"page.event.description\"><p class=\"Embed_description\">@{page.event.description}</p></q-if><q-if test=\"page.event.attendees\"><div class=\"Embed_attendees\"><h3>Attending</h3><q-each attendee=\"page.event.attendees\" key=\"attendee.userId\" id=\"attendees\" multiselectable><div class=\"Embed_row\"><users-avatar user-id=\"@{attendee.userId}\" size=\"32\"></users-avatar><span>@{attendee.displayName}</span></div></q-each></div></q-if><q-submit class=\"Embed_rsvp\">RSVP</q-submit></article>"
+        },
+
+        "Streams/group": {
+          "html": "<article class=\"Embed_card Embed_group\"><header class=\"Embed_header\"><h2 class=\"Embed_title\">@{page.stream.title}</h2></header><p class=\"Embed_description\">@{page.stream.content}</p><q-if test=\"page.participants\"><div class=\"Embed_members\"><h3>Members</h3><q-each participant=\"page.participants\" key=\"participant.userId\"><users-avatar user-id=\"@{participant.userId}\" size=\"40\"></users-avatar></q-each></div></q-if></article>"
+        }
+      }
+    }
+  }
+}
