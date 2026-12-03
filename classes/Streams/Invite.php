@@ -273,10 +273,7 @@ class Streams_Invite extends Base_Streams_Invite
 
 		// add roles
 		$extra = Q::json_decode($this->extra ?: '{}', true);
-		if ($labels = Q::ifset($extra, 'addLabel', null)) {
-			if (!is_array($labels)) {
-				$labels = array($labels);
-			}
+		if ($labels = self::labelList(Q::ifset($extra, 'addLabel', null))) {
 			// $can = Users_Label::can($stream->publisherId, $this->invitingUserId);
 			// if (1 or $can["manageContacts"]) { // don't need to check manageContacts here
 				foreach ($labels as $label) {
@@ -288,10 +285,7 @@ class Streams_Invite extends Base_Streams_Invite
 			// }
 		}
 		// add relationships
-		if ($labels = Q::ifset($extra, 'addMyLabel', null)) {
-			if (!is_array($labels)) {
-				$labels = array($labels);
-			}
+		if ($labels = self::labelList(Q::ifset($extra, 'addMyLabel', null))) {
 			$can = Users_Label::can($stream->publisherId, $this->invitingUserId);
 			if ($can["manageContacts"]) {
 				foreach ($labels as $label) {
@@ -302,7 +296,7 @@ class Streams_Invite extends Base_Streams_Invite
 				}
 			}
 		}
-		$addLabel = Q::ifset($extra, 'addLabel', null);
+		$addLabel = self::labelList(Q::ifset($extra, 'addLabel', null));
 
 		Users_Contact::addContact($this->invitingUserId, "Streams/invited", $userId, null, false, true);
 		Users_Contact::addContact($this->invitingUserId, "Streams/invited/{$stream->type}", $userId, null, false, true);
@@ -963,6 +957,38 @@ class Streams_Invite extends Base_Streams_Invite
 		Q::event("Streams/invite/decline",
 			@compact('invite', 'userId'), 'after');
 		return true;
+	}
+
+	/**
+	 * The labels an invite's "addLabel" or "addMyLabel" extra stands for,
+	 * read the same way Streams::invite() read them when the invite was made:
+	 * the keys of a ($label => array($title, $icon)) map, otherwise the values
+	 * of a list, a tab-delimited string, or a single label.
+	 * Anything that is not a non-empty string is dropped.
+	 * @method labelList
+	 * @static
+	 * @param {mixed} $labels
+	 * @return {array}
+	 */
+	static function labelList($labels)
+	{
+		if (empty($labels)) {
+			return array();
+		}
+		if (is_string($labels)) {
+			$labels = explode("\t", $labels);
+		} else if (!is_array($labels)) {
+			return array();
+		} else if (Q::isAssociative($labels)) {
+			$labels = array_keys($labels);
+		}
+		$result = array();
+		foreach ($labels as $label) {
+			if (is_string($label) and $label !== '') {
+				$result[] = $label;
+			}
+		}
+		return $result;
 	}
 
 	/**
