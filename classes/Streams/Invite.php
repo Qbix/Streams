@@ -410,6 +410,90 @@ class Streams_Invite extends Base_Streams_Invite
 	}
 
 	/**
+	 * Whether an invite's appUrl may receive its token: an absolute http(s)
+	 * URL on one of the app's own origins (see appOrigins). Streams/invited
+	 * redirects to the appUrl with "Q.Streams.token" appended, and a pending
+	 * token signs its holder in as the invited user, so an appUrl on another
+	 * site hands that sign-in to whoever runs it.
+	 * Refuses, rather than tries to interpret, anything a browser and
+	 * parse_url() might read differently: credentials, backslashes,
+	 * whitespace and control characters, a missing "scheme://".
+	 * @method isAppUrl
+	 * @static
+	 * @param {mixed} $url
+	 * @return {boolean}
+	 */
+	static function isAppUrl($url)
+	{
+		$origin = self::origin($url);
+		return $origin !== null and in_array($origin, self::appOrigins(), true);
+	}
+
+	/**
+	 * The origins an invite's appUrl may name: the one this request arrived
+	 * on (Q_Request::baseUrl()), Q/web/appRootUrl, and any listed in the
+	 * Streams/invites/appUrlOrigins config.
+	 * @method appOrigins
+	 * @static
+	 * @return {array} normalised "scheme://host[:port]" strings
+	 */
+	static function appOrigins()
+	{
+		$urls = array_merge(
+			array(Q_Request::baseUrl(), Q_Config::get('Q', 'web', 'appRootUrl', null)),
+			(array)Q_Config::get('Streams', 'invites', 'appUrlOrigins', array())
+		);
+		$origins = array();
+		foreach ($urls as $url) {
+			$origin = self::origin($url);
+			if ($origin !== null) {
+				$origins[] = $origin;
+			}
+		}
+		return array_values(array_unique($origins));
+	}
+
+	/**
+	 * The normalised origin of an absolute http(s) URL, or null for anything
+	 * else (see isAppUrl).
+	 * @method origin
+	 * @static
+	 * @param {mixed} $url
+	 * @return {string|null} "scheme://host", plus ":port" when not the default
+	 */
+	static function origin($url)
+	{
+		if (!is_string($url) or $url === ''
+		or preg_match('/[\\\\\s\x00-\x1f\x7f]/', $url)) {
+			return null;
+		}
+		$parts = parse_url($url);
+		if (!$parts or empty($parts['scheme']) or empty($parts['host'])
+		or isset($parts['user']) or isset($parts['pass'])) {
+			return null;
+		}
+		$scheme = strtolower($parts['scheme']);
+		if ($scheme !== 'http' and $scheme !== 'https') {
+			return null;
+		}
+		if (substr($url, strlen($parts['scheme']), 3) !== '://') {
+			return null;
+		}
+		// the authority as a browser reads it: after "scheme://", up to the
+		// first "/", "?" or "#"; any "@" there is userinfo, reported or not
+		$rest = substr($url, strlen($parts['scheme']) + 3);
+		if (strpos(substr($rest, 0, strcspn($rest, '/?#')), '@') !== false) {
+			return null;
+		}
+		$origin = $scheme . '://' . strtolower($parts['host']);
+		if (isset($parts['port'])
+		and $parts['port'] != ($scheme === 'https' ? 443 : 80)) {
+			$origin .= ':' . $parts['port'];
+		}
+		return $origin;
+	}
+
+	/**
 	 * Retrieves invite
 	 * @method getInvite
 	 * @static
