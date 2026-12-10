@@ -1,15 +1,19 @@
 :root {
 	--chat-to-me-bg-color: rgba(200, 200, 200, 0.8);
 	--chat-from-me-bg-color: var(--Q-aspect-chats-text-color, #0b94a9);
-	--chat-to-me-text-color: black;
-	--chat-from-me-text-color: black;
+	--chat-to-me-text-color: #000;
+	--chat-from-me-text-color: #000;
+	--chat-composer-bg-color: #fff;
+	--chat-composer-color: #000;
 }
 
 @media (prefers-color-scheme: dark) {
 	:root {
 		--chat-to-me-bg-color: rgba(100, 100, 100, 0.8);
-		--chat-to-me-text-color: white;
-		--chat-from-me-text-color: white;
+		--chat-to-me-text-color: #fff;
+		--chat-from-me-text-color: #fff;
+		--chat-composer-bg-color: #000;
+		--chat-composer-color: #fff;
 	}
 }
 
@@ -154,7 +158,7 @@
 .Streams_chat_tool .Streams_chat_addons {
 	position: absolute;
 	overflow: hidden;
-	left: 0;
+	left: 5px;
 	bottom: 0;
 	border-radius: 5px;
 	border: 1px solid #ccc;
@@ -316,7 +320,9 @@
 	padding: 6px;
 	margin-left: 50px;
 	height: 40px;
-	color: black;
+	color: var(--chat-composer-color);
+	background-color: var(--chat-composer-bg-color);
+	caret-color: var(--chat-composer-color);
 }
 .Streams_chat_composer input[type=text] {
 	font-size: 12pt;
@@ -325,8 +331,10 @@
 	padding: 6px;
 	margin-left: 45px;
 	height: 40px;
-	width: calc(100% - 45px);
-	color: black;
+	width: calc(100% - 50px);
+	color: var(--chat-composer-color);
+	background-color: var(--chat-composer-bg-color);
+	caret-color: var(--chat-composer-color);
 	padding-right: 40px;
 }
 input.Streams_chat_waiting,
@@ -523,8 +531,8 @@ textarea.Streams_chat_waiting {
 	color: var(--chat-from-me-text-color);
 }
 .Streams_chat_messages .Streams_chat_from_me input[type="text"] {
-	background-color: white;
-	color: black;
+	background-color: #fff;
+	color: #000;
 	box-shadow: 3px 3px rgba(0, 0, 0, 0.5);
 }
 .Streams_chat_messages .Streams_chat_from_me button {
