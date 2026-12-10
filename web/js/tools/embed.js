@@ -171,7 +171,7 @@ Q.Tool.define('Streams/embed', function (options) {
     function buildPage(stream) {
         // Keep this list in sync with config/Q/Embed.json's "vocabulary"
         // entry. Anything not here can't be referenced from the embed.
-        return {
+        var page = {
             stream: {
                 publisherId: stream.fields.publisherId,
                 name: stream.fields.name,
@@ -181,11 +181,64 @@ Q.Tool.define('Streams/embed', function (options) {
                 type: stream.fields.type,
                 createdTime: stream.fields.insertedTime
             }
-            // Related, participants, messages, canSee/canContribute/canAdmin
-            // get populated by further Streams.get / Streams.related calls
-            // the embed definition requires. Day one: title/content/icon
-            // are enough for the simplest embeds; expand per vocabulary.
         };
+        // Per-type vocabulary expansion. Readers of the embed source
+        // reach these as page.event.*, page.user.*, etc. Each branch
+        // reads from the stream the author stored the data under (most
+        // live in stream attributes); adding a new type here plus a
+        // matching entry in Q/Embed/vocabulary unlocks that scope for
+        // embed templates.
+        var get = function (name) {
+            return stream.getAttribute ? stream.getAttribute(name) : null;
+        };
+        switch (stream.fields.type) {
+            case 'Streams/event':
+                page.event = {
+                    title:       stream.fields.title,
+                    description: stream.fields.content,
+                    imageUrl:    get('imageUrl') || (stream.iconUrl ? stream.iconUrl() : null),
+                    startTime:   get('startTime'),
+                    endTime:     get('endTime'),
+                    public:      get('public'),
+                    hidden:      get('hidden'),
+                    attendees:   get('attendees') || []
+                };
+                break;
+            case 'Streams/user':
+                page.user = {
+                    id:          stream.fields.publisherId,
+                    displayName: stream.fields.title,
+                    icon:        stream.iconUrl ? stream.iconUrl() : stream.fields.icon
+                };
+                break;
+        }
+        // Group templates (and anything else that reads page.participants)
+        // need an async fetch. Kick it off and merge into the page object
+        // when it arrives; the session's Proxy observes the write and
+        // re-evaluates every @{page.participants...} binding.
+        if (stream.fields.type === 'Streams/group' || stream.fields.type === 'Streams/community') {
+            page.participants = [];
+            (function (p) {
+                Q.Streams.Participant.get.force(
+                    stream.fields.publisherId, stream.fields.name,
+                    function (err, participants) {
+                        if (disposed) return;
+                        if (err || !participants) return;
+                        var list = [];
+                        Q.each(participants, function (userId, row) {
+                            list.push({
+                                userId: userId,
+                                displayName: row && row.displayName ? row.displayName : userId,
+                                roles: row && row.extra ? row.extra.roles : null,
+                                isMe: userId === Q.getObject('Q.Users.loggedInUser.id')
+                            });
+                        });
+                        p.participants = list;
+                    }
+                );
+            })(page);
+        }
+        return page;
     }
 
     // Teardown: set the disposed flag so the in-flight stream.get and

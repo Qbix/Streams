@@ -1,0 +1,25 @@
+{
+	"Streams": {
+		"types": {
+			"Streams/contacts": {
+				"messages": {
+					"Streams/contacts/endorsed": {
+						"description": "Someone endorsed a user for a role"
+					},
+					"Streams/contacts/endorsement/withdrawn": {
+						"description": "An endorsement was withdrawn"
+					},
+					"Streams/contacts/threshold/granted": {
+						"description": "A role was granted by endorsement threshold"
+					},
+					"Streams/contacts/threshold/revoked": {
+						"description": "A role was revoked — endorsement count below threshold"
+					},
+					"Streams/contacts/cascade": {
+						"description": "A cascade revocation was triggered"
+					}
+				}
+			}
+		}
+	}
+}
