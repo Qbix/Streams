@@ -23,9 +23,6 @@ function Streams_after_Q_objects ()
 	if (!$invite) {
 		return;
 	}
-	if (filter_var($invite->getExtra('dontAutoLogin'), FILTER_VALIDATE_BOOLEAN)) {
-		return;
-	}
 
 	$stream = new Streams_Stream();
 	$stream->publisherId = $invite->publisherId;
@@ -51,6 +48,12 @@ function Streams_after_Q_objects ()
 	and Streams_Invite::shouldAutoAccept($invite, $stream, $user)) {
 		$invite->accept(array('access' => true, 'subscribe' => true));
 		Streams::inviteResolved($invite, $stream, $user, true);
+		return;
+	}
+
+	// dontAutoLogin: guest keeps browsing without consent UI; logged-in users
+	// were handled above via shouldAutoAccept (dontAutoLogin ⇒ true).
+	if (filter_var($invite->getExtra('dontAutoLogin'), FILTER_VALIDATE_BOOLEAN)) {
 		return;
 	}
 

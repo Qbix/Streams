@@ -666,8 +666,9 @@ class Streams_Invite extends Base_Streams_Invite
 
 	/**
 	 * Whether this invite may be accepted on the user's behalf, without asking.
-	 * The default is NO. The one exception is a general invite link followed by
-	 * someone in their very first session.
+	 * The default is NO. Exceptions: a general invite with dontAutoLogin (guest
+	 * already used the link without consent UI), or a type configured for
+	 * autoAccept followed in a very early session.
 	 *
 	 * @method shouldAutoAccept
 	 * @static
@@ -686,6 +687,12 @@ class Streams_Invite extends Base_Streams_Invite
 		}
 		if ($invite->getExtra('dontAutoAccept')) {
 			return false;
+		}
+		// Guest browsed with elevated invite levels and was not asked to log in;
+		// accepting on login (or when already logged in) stays silent for the
+		// same reason Streams_after_Q_objects skips the consent dialog.
+		if (filter_var($invite->getExtra('dontAutoLogin'), FILTER_VALIDATE_BOOLEAN)) {
+			return true;
 		}
 		if (!Streams_Stream::getConfigField(
 			$stream->type, array('invite', 'autoAccept'), false
