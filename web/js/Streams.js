@@ -5038,9 +5038,6 @@ Q.onInit.add(function _Streams_onInit() {
 								Streams, [val, dialog]
 							);
 						}, 0));
-					$('button[type=submit]', $complete_form).on('touchstart', function () {
-						$complete_form.submit();
-					});
 				}}
 			});
 		});
