@@ -1133,6 +1133,7 @@ Q.Tool.define('Streams/chat', function(options) {
 				tool.element.setAttribute('data-Q-retain', '');
 				$this.addClass('Streams_chat_waiting');
 				Q.Users.login({
+					ignoreRedirect: true,
 					onSuccess: {
 						"Streams/chat": function () {
 							_postMessage();
@@ -1150,8 +1151,8 @@ Q.Tool.define('Streams/chat', function(options) {
 						tool.element.removeAttribute('data-Q-retain');
 						blocked = false;
 						$this.removeAttr('disabled');
+						$this.removeClass('Streams_chat_waiting');
 					}},
-					successUrl: window.location.href,
 					calledBy: tool
 				});
 			}
