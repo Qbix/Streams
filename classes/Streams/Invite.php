@@ -203,8 +203,11 @@ class Streams_Invite extends Base_Streams_Invite
 			$this->userId, $this->publisherId, $this->streamName, true
 		);
 
+		// No token or appUrl: this message is posted on the invited stream, so
+		// everyone who can read its messages reads it, and the token signs its
+		// holder in as the invited user
 		$instructions = Q::take($this->fields, array(
-			'token', 'userId', 'invitingUserId', 'appUrl',
+			'userId', 'invitingUserId',
 			'readLevel', 'writeLevel', 'adminLevel', 'permissions',
 			'ofUserId', 'ofContactLabel'
 		));
