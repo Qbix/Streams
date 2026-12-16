@@ -6,10 +6,16 @@ function Streams_before_Q_objects()
 	if ($token === null) {
 		Streams_before_Q_objects_handle_inviteResponse();
 		$field = Q_Config::get('Streams', 'token', 'field', null);
-		$token = Q::ifset($_REQUEST, $field, null);
+		// With no field configured, Q::ifset($_REQUEST, null) reads the key "",
+		// which a JSON request body can carry: {"": "<token>"}
+		$token = $field ? Q::ifset($_REQUEST, $field, null) : null;
 		if (!$token) {
 			return;
 		}
+	}
+	if (!is_string($token) or $token === '') {
+		// an array or number in a token field is not a token
+		return;
 	}
 	
 	static $alreadyExecuted = false;
@@ -65,6 +71,21 @@ function Streams_before_Q_objects()
 		}
 	}
 	
+	// A token is a credential for the invited user only while their invite
+	// can still be used. Otherwise anyone who later obtains an accepted,
+	// declined or expired token -- from a forwarded email, browser history,
+	// a log, a message -- could sign in as the invitee with it. A logged-out
+	// visitor holding such a token keeps the notice set above and nothing
+	// else. Checked here, at the sign-in, so it holds however the token
+	// arrived (Q.Streams.token, Q_Streams.token, Q_Streams_token, a JSON
+	// body, the Streams/token/field key).
+	if ($invite->userId
+	and !$invite->maySignIn()
+	and !Users::loggedInUser()) {
+		Streams_Invite::$followed = null;
+		return;
+	}
+
 	// INVITE: now that user may have logged in (or still not)
 	// save the token for Streams_Invite::$followed in the session
 	$_SESSION['Streams']['inviteFollowedToken'] = $invite->token;
