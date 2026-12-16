@@ -6,9 +6,8 @@
   font-display: block;
 }
 
-[class^="streams-icon-"], [class*=" streams-icon-"] {
-  /* use !important to prevent issues with browser extensions that change fonts */
-  font-family: 'qplatform-streams' !important;
+[class^="streams-icon-"],
+[class*=" streams-icon-"] {
   speak: none;
   font-style: normal;
   font-weight: normal;
@@ -19,6 +18,11 @@
   /* Better Font Rendering =========== */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+[class^="streams-icon-"]:before,
+[class*=" streams-icon-"]:before {
+  /* use !important to prevent issues with browser extensions that change fonts */
+  font-family: 'qplatform-streams' !important;
 }
 
 .streams-icon-send-3:before {
