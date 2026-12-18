@@ -62,6 +62,9 @@ function Streams_before_Q_objects()
 			} else if ($shouldThrow === true) {
 				throw $exception;
 			}
+			// An invite that has expired, or was declined, forwarded or claimed,
+			// must not sign anyone in or be followed any further
+			return;
 		}
 	}
 	
