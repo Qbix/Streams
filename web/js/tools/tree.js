@@ -149,11 +149,21 @@ Q.Tool.define("Streams/tree", function (options) {
 		var relatedOptions = { limit: 50, orderBy: false };
 		if (relationType) relatedOptions.type = relationType;
 
+		// Q.Streams.related's real signature is (publisherId, streamName,
+		// relationType, isCategory, options, callback), and it calls back
+		// with (err) and puts the results on "this". Called with the shorter
+		// form above, it threw "expecting relationType as string or array"
+		// and the tree never showed a child.
+		delete relatedOptions.type;
 		Q.Streams.related(
 			publisherId, streamName,
+			relationType,
 			true,
 			relatedOptions,
-			function (err, relations, streams) {
+			function (err) {
+				var data = this || {};
+				var relations = data.relations || [];
+				var streams = data.relatedStreams || {};
 				if (err || !relations || !relations.length) {
 					$container.append(
 						$('<div class="Streams_tree_empty">').text('No children.')
@@ -178,7 +188,8 @@ Q.Tool.define("Streams/tree", function (options) {
 					if (!stream) {
 						// Stream not returned inline — fetch it
 						Q.Streams.get(rel.fromPublisherId, rel.fromStreamName,
-						function (err, s) {
+						function (err) {
+							var s = this;   // Q.Streams.get puts the stream on "this"
 							if (err || !s) return;
 							tool._renderNode(
 								rel.fromPublisherId, rel.fromStreamName,
