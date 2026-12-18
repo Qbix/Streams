@@ -1416,12 +1416,7 @@ Streams.related = function (
 		workspacePublisherIds.push(publisherId);
 	}
 
-	var db = Base.db();
-	var table = isCategory
-		? Base.RelatedTo.table()
-		: Base.RelatedFrom.table();
-
-	var query = db.SELECT('*', table);
+	var query = (isCategory ? Streams.RelatedTo : Streams.RelatedFrom).SELECT('*');
 
 	if (isCategory) {
 		query.where({
@@ -1515,13 +1510,8 @@ Streams.related = function (
 				return;
 			}
 
-			Base.Stream.fetch(
-				asUserId,
-				publisherId,
-				names,
-				null,
-				{ workspaces: workspaces }
-			).then(function (streams) {
+			Streams.fetch(asUserId, publisherId, names, function (err, streams) {
+				if (err) return reject(err);
 
 				if (options.streamsOnly) {
 					resolve(streams);
@@ -1530,7 +1520,7 @@ Streams.related = function (
 
 				resolve([rows, streams]);
 
-			}).catch(reject);
+			}, '*', { workspaces: workspaces });
 
 		});
 
@@ -1663,11 +1653,11 @@ Streams.relationCriteria = function (
 		return query;
 	}
 
-	var db = Base.db();
+	var db = Streams.db();
 
 	var table = isCategory
-		? Base.RelatedTo.table()
-		: Base.RelatedFrom.table();
+		? Streams.RelatedTo.table()
+		: Streams.RelatedFrom.table();
 
 	var anchor = isCategory
 		? ["toPublisherId","toStreamName","fromPublisherId","fromStreamName"]

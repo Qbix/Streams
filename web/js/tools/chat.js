@@ -352,6 +352,7 @@ Q.Tool.define('Streams/chat', function(options) {
 		
 				tool.addMenuItem('subscription', {
 					title: touchlabel,
+					weight: 1000, // always the item closest to the + button
 					className: "Streams_chat_subscription",
 					attributes: {
 						"data-subscribed": subscribed,
@@ -511,6 +512,9 @@ Q.Tool.define('Streams/chat', function(options) {
 	 * @param {String} [params.className] Element class
 	 * @param {Object} [params.attributes] Element attributes
 	 * @param {function} [params.handler] click event handler
+	 * @param {Number} [params.weight=0] Items are ordered by weight. The larger the weight,
+	 *  the closer the item sits to the + button that opens the menu (the bottom of the list).
+	 *  Items with equal weight keep the order in which they were added.
 	 * @return {jQuery} Result element
 	 */
 	addMenuItem: function (key, params) {
@@ -540,14 +544,29 @@ Q.Tool.define('Streams/chat', function(options) {
 			$element.data("handler", params.handler);
 		}
 
+		var weight = Number(params.weight) || 0;
+		$element.data("weight", weight);
+
 		this.state.onContextualCreated.add(function (contextual) {
 			var $ul = $("ul.Q_listing", contextual);
 			if (params.className && $("." + params.className, $ul).length) {
 				return;
 			}
 
-			$ul.append($element);
-		});
+			// insert before the first item that has a larger weight, else append,
+			// so the order doesn't depend on when each extension finished loading
+			var $after = $ul.children().filter(function () {
+				return ($(this).data("weight") || 0) > weight;
+			}).first();
+			if ($after.length) {
+				$element.insertBefore($after);
+			} else {
+				$ul.append($element);
+			}
+		}, 'Streams_chat_menuItem_' + key);
+		// An explicit key per item is required. Without one, Q.Event.add derives
+		// the key from the tool being activated, so several items added by one
+		// extension tool would overwrite each other and only the last would show.
 
 		return this.menuItems[key] = $element[0];
 	},

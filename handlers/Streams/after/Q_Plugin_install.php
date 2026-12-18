@@ -42,7 +42,7 @@ function Streams_after_Q_Plugin_install($params)
 	for ($i=1; true; ++$i) {
 		$criteria = $otherStreamsNeedToInstall
 			? 'TRUE'
-			: array('id' => new Db_Range('A', true, false, true)); // communities only
+			: array('id' => new Db_Range('A', true, false, '[')); // communities only
 		$users = Users_User::select()
 			->orderBy('id')
 			->where($criteria)
@@ -52,6 +52,9 @@ function Streams_after_Q_Plugin_install($params)
 			break;
 		}
 		foreach ($users as $j => $user) {
+			if (!$otherStreamsNeedToInstall && !Users::isCommunityId($user->id)) {
+				continue;
+			}
 			$simulated = array(
 				'row' => $user,
 				'inserted' => true,

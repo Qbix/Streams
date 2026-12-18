@@ -13,6 +13,8 @@
  */
 class Streams_Message extends Base_Streams_Message
 {
+	/** Universal final preparation hook before message insertion (including assigned ordinal). */
+	const PREPARE_EVENT_VERSION = 1;
 	/**
 	 * The setUp() method is called the first time
 	 * an object of this class is constructed.
@@ -433,6 +435,10 @@ class Streams_Message extends Base_Streams_Message
 						Q::event("Streams/notAuthorized", $params, 'after');
 						continue;
 					}
+
+					// Trusted provenance and other final metadata bind the assigned ordinal.
+					// Runs after existing type hooks and access checks, before serialization.
+					Q::event('Streams/messagePrepare', $params, 'before');
 
 					// if we are still here, mark the message as "in the database"
 					$message->wasRetrieved(true);

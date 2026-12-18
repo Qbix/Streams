@@ -1337,13 +1337,6 @@ abstract class Streams extends Base_Streams
 				: Q::json_decode($fields['attributes'], true); // may throw an exception
 			$stream->setAttribute($attributes);
 		}
-		// privileged setting of attributes
-		$privileged = array('private', 'notices');
-		foreach ($privileged as $p) {
-			if (!empty($options[$p])) {
-				$stream->setAttribute("Streams/$p", $options[$p], true);
-			}
-		}
 
 		$accessProfileInherit = array();
 		if ($accessProfileName and empty($options['skipTemplates'])) {
@@ -1367,6 +1360,16 @@ abstract class Streams extends Base_Streams
 				&& $fn !== 'updatedTime') {
 					$stream->$fn = $fields[$fn];
 				}
+			}
+		}
+
+        // Apply privileged flags after extended fields: attributes is an extend
+        // field too, and copying it earlier used to erase private/notices.
+		// privileged setting of attributes
+		$privileged = array('private', 'notices');
+		foreach ($privileged as $p) {
+			if (!empty($options[$p])) {
+				$stream->setAttribute("Streams/$p", $options[$p], true);
 			}
 		}
 	

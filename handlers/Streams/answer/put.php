@@ -56,7 +56,9 @@ function Streams_answer_put ($params) {
 				throw new Exception($text['AnswerCantBeChanged']);
 			}
 
-			if ($answerStream->getAttribute("type") == "option.exclusive" && $relatedAnswer->name != $answerStream->name) {
+			if ($answerStream->getAttribute("type") == "option.exclusive"
+			&& $relatedAnswer->getAttribute("type") == "option.exclusive"
+			&& $relatedAnswer->name != $answerStream->name) {
 				$relatedAnswer->leave(array('userId' => $user->id));
 			}
 		}
