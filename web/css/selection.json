@@ -11693,7 +11693,7 @@
         "showQuickUse2": true,
         "showSVGs": true,
         "fontPref": {
-          "prefix": "icon-",
+          "prefix": "streams-icon-",
           "metadata": {
             "fontFamily": "icomoon"
           },
@@ -11705,7 +11705,7 @@
           "embed": false
         },
         "imagePref": {
-          "prefix": "icon-",
+          "prefix": "streams-icon-",
           "png": true,
           "useClassSelector": true,
           "color": 0,
@@ -11789,7 +11789,7 @@
     "showQuickUse2": true,
     "showSVGs": true,
     "fontPref": {
-      "prefix": "icon-",
+      "prefix": "streams-icon-",
       "metadata": {
         "fontFamily": "icomoon"
       },
@@ -11801,7 +11801,7 @@
       "embed": false
     },
     "imagePref": {
-      "prefix": "icon-",
+      "prefix": "streams-icon-",
       "png": true,
       "useClassSelector": true,
       "color": 0,
