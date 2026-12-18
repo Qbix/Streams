@@ -120,6 +120,12 @@ function Streams_stream_post($params = array())
 	// Check if client can set the name of this stream
 	if (isset($req['name'])) {
 		$possible = Q_Config::get('Streams', 'possibleUserStreams', $req['name'], false);
+		// This installation's own Node workers (a signed, verified request; see
+		// Q_Request::isFromNode) may name the streams they create, as Grokers does
+		// for its repo and symbol streams. Visitors still need possibleUserStreams.
+		if (!$possible and !empty($_SERVER['Q_NODE_REQUEST'])) {
+			$possible = true;
+		}
 		if (!$asOwner or !$possible) {
 			throw new Users_Exception_NotAuthorized();
 		}
