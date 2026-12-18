@@ -716,7 +716,7 @@ Base.prototype.beforeSet_attributes = function (value) {
 		if (value instanceof Db.Expression) return value;
 		if (typeof value !== "string" && typeof value !== "number")
 			throw new Error('Must pass a String to '+this.table()+".attributes");
-		if (typeof value === "string" && value.length > 1023)
+		if (typeof value === "string" && value.length > 16000)
 			throw new Error('Exceedingly long value being assigned to '+this.table()+".attributes");
 		return value;
 };
@@ -727,7 +727,7 @@ Base.prototype.beforeSet_attributes = function (value) {
 	 */
 Base.prototype.maxSize_attributes = function () {
 
-		return 1023;
+		return 16000;
 };
 
 	/**
@@ -736,7 +736,7 @@ Base.prototype.maxSize_attributes = function () {
 	 */
 Base.column_attributes = function () {
 
-return [["varchar","1023","",false],true,"",null];
+return [["text","65535","",false],true,"",null];
 };
 
 /**
