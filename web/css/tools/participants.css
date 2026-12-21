@@ -68,10 +68,33 @@
 	width: 40px; height: 40px;
 }
 
+/* Horizontally scrollable strip. The scrollbar is hidden (no layout space, no
+   chunky Windows bar); the trailing fade is the "more to scroll" affordance.
+   overflow-x is !important so an app layout can't force it back to hidden. */
 .Streams_participants_tool .Streams_participants_container {
-	overflow: hidden;
+	overflow-x: auto !important;
+	overflow-y: hidden;
+	white-space: nowrap;
+	scrollbar-width: none;        /* Firefox */
+	-ms-overflow-style: none;     /* old Edge/IE */
 	flex-grow: 2;
 	position: relative;
+}
+.Streams_participants_tool .Streams_participants_container::-webkit-scrollbar {
+	display: none; width: 0; height: 0;   /* Chrome/Safari/Windows: no bar, no space */
+}
+
+/* noAdditionalScrolling: suppress the horizontal scroll (wrap instead). */
+.Streams_participants_tool.Streams_participants_noAdditionalScrolling .Streams_participants_container {
+	overflow-x: hidden !important;
+	white-space: normal;
+}
+
+/* Trailing fade, shown only while the row overflows AND is not scrolled to the
+   end. JS toggles Streams_atScrollEnd as you reach / leave the end. */
+.Streams_participants_tool.Q_overflowed:not(.Streams_atScrollEnd):not(.Streams_participants_noAdditionalScrolling) .Streams_participants_container {
+	-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent 100%);
+	        mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent 100%);
 }
 
 .Streams_participants_tool.Streams_participants_loading.Streams_hideIfNoParticipants,
@@ -103,4 +126,48 @@
 .Streams_participants_tool.Streams_noParticipants,
 .Streams_participants_tool.Streams_noParticipants .Streams_participants_container {
 	overflow: visible;
+}
+/* All-participants dialog: a scrollable, wrapping grid that pages in more
+   participants as you scroll (see showParticipantsDialog). */
+.Streams_participants_dialog_scroll {
+	max-height: 60vh;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+}
+/* Same presentation as the inline strip (icon over name), wrapped into a grid
+   of four per row. Each item IS the Users/avatar tool element, so the column
+   layout goes on the item itself (exactly as the strip does on .Users_avatar_tool). */
+.Streams_participants_dialog_list {
+	display: flex;
+	flex-wrap: wrap;
+	align-content: flex-start;
+	padding: 14px 4px;
+}
+.Streams_participants_dialog_item {
+	width: 25%;
+	box-sizing: border-box;
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	overflow: hidden;
+	margin-bottom: 16px;
+}
+.Streams_participants_dialog_item .Users_avatar_icon {
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	object-fit: cover;
+	margin-bottom: 6px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+.Streams_participants_dialog_item .Users_avatar_name,
+.Streams_participants_dialog_item .Users_avatar_contents {
+	font-size: 12px;
+	line-height: 1.2;
+	max-width: 80px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: #222;
 }

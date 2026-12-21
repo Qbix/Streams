@@ -537,7 +537,7 @@ textarea.Streams_chat_waiting {
 }
 .Streams_chat_messages .Streams_chat_from_me button {
 	background-color: var(--chat-from-me-bg-color);
-	box-shadow: 3px 3px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);   /* soft, not the old hard 3px offset */
 }
 .Streams_chat_messages .Streams_chat_to_me .Streams_chat_bubble {
 	border-radius: 6px;
@@ -602,4 +602,31 @@ body .Q_contextual.Streams_chat_addons .Q_listing li.Q_selected * {
 		float: right;
 		margin-bottom: 15px;
 	}
+}
+/* Genuinely wide atomic content (long code lines, tables) scrolls horizontally
+   instead of breaking the layout; the scrollbar is hidden on every platform.
+   No edge fade — an overflowing message gets a plain "More…" link instead (see
+   below). Gated by noAdditionalScrolling. */
+.Streams_chat_tool:not(.Streams_chat_noAdditionalScrolling) .Streams_chat_message_content {
+	overflow-x: auto !important;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+}
+.Streams_chat_tool:not(.Streams_chat_noAdditionalScrolling) .Streams_chat_message_content::-webkit-scrollbar {
+	display: none; width: 0; height: 0;
+}
+/* "More…" link shown under a clamped (too-tall) message, in the same blue as
+   the rest of the chat. Tapping it expands the message in place. The extra
+   descendant selector beats the per-bubble ".Streams_chat_to_me *" text-color
+   rule (0,2,0) so the link stays blue on both incoming and outgoing bubbles. */
+.Streams_chat_messages .Streams_chat_item .Streams_chat_more_link {
+	display: inline-block;
+	margin-top: 2px;
+	color: var(--chat-from-me-bg-color, #1f75cc);
+	font-weight: 600;
+	cursor: pointer;
+}
+.Streams_chat_messages .Streams_chat_item .Streams_chat_more_link:hover {
+	text-decoration: underline;
 }

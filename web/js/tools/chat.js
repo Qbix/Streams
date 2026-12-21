@@ -51,6 +51,12 @@ Q.Tool.define('Streams/chat', function(options) {
 	var $toolElement = $(tool.element);
 	var state = tool.state;
 
+	// earlierCommentsButton (falsy by default): when true, keep the classic
+	// "earlier comments" button at the top (loadMore 'click'). When false (the
+	// default) the chat scrolls to the latest message and pages earlier ones in
+	// as you scroll up (loadMore 'scroll') — no button. Set it to true to
+	// restore the old button.
+	state.loadMore = state.earlierCommentsButton ? 'click' : 'scroll';
 	state.more = {};
 	switch (state.loadMore) {
 		case 'click': state.more.isClick = true; break;
@@ -67,6 +73,22 @@ Q.Tool.define('Streams/chat', function(options) {
 	if (!state.streamName) {
 		throw new Q.Error("Streams/chat: missing streamName option");
 	}
+
+	// Wide messages scroll horizontally (hidden scrollbar + dynamic trailing
+	// fade) instead of breaking layout; a message only scrolls when it overflows.
+	// noAdditionalScrolling (default false) enables this; true suppresses it.
+	if (state.noAdditionalScrolling) {
+		$toolElement.addClass('Streams_chat_noAdditionalScrolling');
+	}
+	state.onRefresh.set(function () { tool.updateScrollFades(); }, tool);
+	Q.onLayout(tool.element).set(function () { tool.updateScrollFades(); }, tool);
+	// scroll does not bubble, so track per-message fades in the capture phase
+	tool.element.addEventListener('scroll', Q.throttle(function (e) {
+		var el = e.target;
+		if (el && el.classList && el.classList.contains('Streams_chat_message_content')) {
+			tool._updateOneFade(el);
+		}
+	}, 50), true);
 	if (!Q.isEmpty(state.vote)) {
 		$toolElement.addClass('Streams_chat_with_vote');
 		for (var k in state.vote) {
@@ -180,6 +202,7 @@ Q.Tool.define('Streams/chat', function(options) {
 	messageMaxHeight: '200px',
 	messagesToLoad: 10,
 	loadMore: 'click',
+	earlierCommentsButton: false, // false: scroll to the latest, infinite-scroll up for history (no button). true: show the classic "earlier comments" button.
 	animations: {
 		duration: 300
 	},
@@ -204,6 +227,7 @@ Q.Tool.define('Streams/chat', function(options) {
 	allowedRelatedStreams: Q.getObject("chat.allowedRelatedStreams", Q.Streams) || [],
 	seen: true,
 	scrollToComposer: true,
+	noAdditionalScrolling: false, // false: wide messages scroll horizontally (hidden scrollbar + trailing fade); true: suppress (wrap/clip)
 	overflowed: {
 		srcToMe: '{{Streams}}/img/chat/message-overflowed-to-me.png',
 		srcFromMe: '{{Streams}}/img/chat/message-overflowed-from-me.png',
@@ -599,7 +623,9 @@ Q.Tool.define('Streams/chat', function(options) {
 
 			Q.Template.render('Streams/chat/message/bubble', fields, function (err, html) {
 				var $html = $(html);
-				$html.addClass("Streams_chat_message_skipOverflowed");
+				$html.addClass("Streams_chat_message_skipOverflowed")
+					.attr('data-ordinal', ordinal)
+					.data('Streams_message', fields);
 
 				// generate special message for related streams
 				if (fields.type === "Streams/relatedTo") {
@@ -613,8 +639,19 @@ Q.Tool.define('Streams/chat', function(options) {
 						p.fill(ordinal)(null, $html);
 					});
 				} else {
-					Q.handle(state.onMessageRender, tool, [fields, html]);
-					p.fill(ordinal)(err, fields.html || html);
+					// Pass a jQuery element (not the raw HTML string) so
+					// onMessageRender hooks can decorate it with $html.find(...);
+					// the SAME decorated element is then appended to the DOM.
+					// Tag it with data-ordinal so extensions can re-map messages.
+					if (fields.html) {
+						Q.handle(state.onMessageRender, tool, [fields, fields.html]);
+						p.fill(ordinal)(err, fields.html);
+					} else {
+						var $html = $(html).attr('data-ordinal', ordinal)
+							.data('Streams_message', fields);
+						Q.handle(state.onMessageRender, tool, [fields, $html]);
+						p.fill(ordinal)(err, $html);
+					}
 				}
 			});
 			ordinals.push(ordinal);
@@ -974,29 +1011,22 @@ Q.Tool.define('Streams/chat', function(options) {
 			});
 		}
 
-		$te.on(Q.Pointer.click, '.Streams_chat_message',
+		$te.on(Q.Pointer.click, '.Streams_chat_message, .Streams_chat_more_link',
 		function(e) {
-			var $element = $(this);
-			if (!$element.is('.Streams_chat_message')) {
-				$element = $element.parents('.Streams_chat_message');
+			var $item = $(this).closest('.Streams_chat_item');
+			if (!$item.length || $item.hasClass("Streams_chat_message_skipOverflowed")) {
+				return; // already expanded
 			}
-			if ($element.closest(".Streams_chat_message_skipOverflowed").length || !$element[0].isOverflowed()) {
-				return;
+			var isLink = $(this).hasClass('Streams_chat_more_link');
+			var $message = $('.Streams_chat_message', $item).first();
+			if (!isLink && (!$message.length || !$message[0].isOverflowed())) {
+				return; // tapping a message that fits does nothing
 			}
-
-			var $container = $element.parents('.Streams_chat_item');
-			var displayName   = $('.Users_avatar_name', $container).text();
-
-			if ($container.data('byuserid') === Q.Users.loggedInUserId()) {
-				displayName = 'me';
-			}
-
-			Q.Dialogs.push({
-				title: state.overflowed.title.interpolate({
-					displayName: displayName
-				}),
-				content: '<div class="Streams_popup_content">' + $(e.target).html() + '</div>'
-			});
+			// Expand the message in place and drop the "More…" affordance.
+			$item.addClass('Streams_chat_message_skipOverflowed');
+			$item.find('.Streams_chat_more_link').remove();
+			$item.find('.Streams_chat_bubble').removeClass('Streams_chat_overflowed');
+			if (isLink) { e.stopPropagation(); }
 		});
 
 		// new message arrived
@@ -1492,7 +1522,9 @@ Q.Tool.define('Streams/chat', function(options) {
 	},
 
 	processDOM: function() {
-		var state = this.state;
+		var tool = this;
+		var state = tool.state;
+		var moreText = Q.getObject('chat.more', tool.text) || 'More…';
 		this.$('.Streams_chat_message').each(function () {
 			var $this = $(this);
 
@@ -1501,15 +1533,14 @@ Q.Tool.define('Streams/chat', function(options) {
 			}
 
 			this.style.cursor = 'pointer';
-			var type = $this.closest('.Streams_chat_item').hasClass('Streams_chat_to_me')
-				? 'srcToMe' : 'srcFromMe';
-			var $indicator = $('<img />', {
-				"src": Q.url(state.overflowed[type]),
-				"class": "Streams_chat_overflowed_indicator"
-			});
-			$this.closest('.Streams_chat_bubble')
-				.addClass('Streams_chat_overflowed')
-				.append($indicator);
+			var $bubble = $this.closest('.Streams_chat_bubble');
+			if ($bubble.children('.Streams_chat_more_link').length) {
+				return; // already marked
+			}
+			// A plain blue "More…" link (same blue as the rest of the chat) instead
+			// of a fade/indicator image; tapping it expands the message in place.
+			var $indicator = $('<a />', { "class": "Streams_chat_more_link" }).text(moreText);
+			$bubble.addClass('Streams_chat_overflowed').append($indicator);
 		});
 		if (!Q.info.isTouchscreen && state.hadFocus) {
 			$(state.$inputElement).plugin('Q/clickfocus');
@@ -1586,6 +1617,25 @@ Q.Tool.define('Streams/chat', function(options) {
 		});
 	},
 
+	/**
+	 * Mark each overflowing message content as scrollable and track whether it is
+	 * scrolled to its end, so the trailing fade shows only when more sits to the
+	 * right. No-op when noAdditionalScrolling is set.
+	 * @method updateScrollFades
+	 */
+	updateScrollFades: function () {
+		var tool = this;
+		if (tool.state.noAdditionalScrolling) { return; }
+		tool.$('.Streams_chat_message_content').each(function () {
+			tool._updateOneFade(this);
+		});
+	},
+	_updateOneFade: function (el) {
+		var overflows = el.scrollWidth > el.clientWidth + 1;
+		el.classList.toggle('Streams_chat_scrollable', overflows);
+		var atEnd = !overflows || (el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+		el.classList.toggle('Streams_atScrollEnd', atEnd);
+	},
 	refresh: function (callback, useCached) {
 		var tool = this;
 		var state = tool.state;

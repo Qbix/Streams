@@ -564,6 +564,7 @@
 		"KenburnsInstruction": "Set Ken Burns start and end by dragging and zooming."
 	},
 	"participant": {
+		"dialogTitle": "Participants",
 		"roles": {
 			"*": {
 				"host": "Host",

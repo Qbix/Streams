@@ -44,6 +44,9 @@ Q.Tool.define("Streams/tree", function (options) {
 	root:     null,
 	filter:   null,
 	levels:   8,
+	// How many levels to auto-expand from the root (1 = only the root's own
+	// children are shown; higher values reveal the nested hierarchy on load).
+	autoExpandLevels: 1,
 	onSelect: new Q.Event()
 },
 {
@@ -146,18 +149,17 @@ Q.Tool.define("Streams/tree", function (options) {
 		// isCategory=true → find FROM streams (children of this category)
 		// Type filter goes inside options — it is NOT a positional argument.
 		// Callback: (err, relations, streams) — streams keyed by pub+'\t'+name
-		var relatedOptions = { limit: 50, orderBy: false };
-		if (relationType) relatedOptions.type = relationType;
+		var relatedOptions = { limit: 50 };
 
 		Q.Streams.related(
 			publisherId, streamName,
-			true,
+			(relationType || null), true,
 			relatedOptions,
-			function (err, relations, streams) {
+			function (err) {
+				var relations = this.relations, streams = this.streams;
 				if (err || !relations || !relations.length) {
-					$container.append(
-						$('<div class="Streams_tree_empty">').text('No children.')
-					);
+					// Leaf node: render nothing (avoids a "No children." line under
+					// every leaf when several levels are auto-expanded).
 					return;
 				}
 
@@ -182,12 +184,14 @@ Q.Tool.define("Streams/tree", function (options) {
 							if (err || !s) return;
 							tool._renderNode(
 								rel.fromPublisherId, rel.fromStreamName,
-								s, $container, depth + 1);
+								s, $container, depth + 1,
+								(depth + 1) < state.autoExpandLevels);
 						});
 					} else {
 						tool._renderNode(
 							rel.fromPublisherId, rel.fromStreamName,
-							stream, $container, depth + 1);
+							stream, $container, depth + 1,
+							(depth + 1) < state.autoExpandLevels);
 					}
 				});
 			}

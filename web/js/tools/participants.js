@@ -100,6 +100,8 @@ function _Streams_participants(options) {
 	hideIfNoParticipants: false,
 	maxShow: 10,
 	maxLoad: 100,
+	maxOffset: 10000, // cap for the dialog's infinite scroll; backend also enforces its own cap
+	noAdditionalScrolling: false, // true suppresses the horizontal scroll+fade (wrap/clip instead)
 	max: null,
 	filter: function () { },
 	avatar: {
@@ -109,6 +111,7 @@ function _Streams_participants(options) {
 	},
 	showSummary: true,
 	showControls: false,
+	legacyExpandButton: false, // true keeps the old in-place expand button; by default tapping the count opens a dialog of all participants
 	showBlanks: false,
 	onRefresh: new Q.Event(),
 	onInvited: new Q.Event(function (err, data) {
@@ -216,6 +219,9 @@ function _Streams_participants(options) {
 			.appendTo(tool.$pc);
 		}
 
+		tool._bindExpandTriggers && tool._bindExpandTriggers();
+		tool._initScrollFade && tool._initScrollFade();
+
 		$te.addClass('Streams_participants_loading');
 		Q.Streams.get(state.publisherId, state.streamName, function (err, stream, extra) {
 			$te.removeClass('Streams_participants_loading');
@@ -262,7 +268,8 @@ function _Streams_participants(options) {
 
 		// adjust Streams_participants_container on tool width changed
 		Q.onLayout(tool.$pc[0]).set(function () {
-			if (state.showControls) {
+			tool._updateScrollFade && tool._updateScrollFade();
+			if (state.showControls || !state.legacyExpandButton) {
 				var $pcw = tool.$pc.innerWidth();
 				var avatarsWidth = 0;
 				$(".Streams_participants_invite", tool.$pc).add(".Users_avatar_tool", tool.$avatars).each(function () {
@@ -406,31 +413,126 @@ function _continue(tool, callback) {
 		count: state.count
 	};
 	
-	// set expand icon click event
-	tool.$pei.plugin('Q/clickable').on(Q.Pointer.fastclick, function () {
-		if (state.expanded) {
-			tool.$blanks.show();
-			$te.animate({height: state.originalHeight}, function () {
-				state.expanded = false;
+	// Tapping the count ("#") opens a dialog listing all participants. Simple and
+	// familiar, like "see more" on a chat message, and it works regardless of the
+	// layout (the strip often sits in a fixed-height slot that can't grow in place).
+	// This is the default; legacyExpandButton restores the old in-place expand button.
+	// Open a dialog listing all participants. Unlike the inline strip (one-shot
+	// maxLoad), the dialog pages participants in via the Streams/participant
+	// action as you scroll, up to state.maxOffset (the backend also caps each
+	// page by getParticipantsLimit). If maxOffset <= what the strip already
+	// loaded, the dialog won't fetch past that original amount.
+	tool.showParticipantsDialog = function () {
+		Q.Text.get('Streams/content', function (err, text) {
+			var title = Q.getObject('participant.dialogTitle', text) || 'Participants';
+			var $list = $("<div class='Streams_participants_dialog_list' />");
+			var $scroll = $("<div class='Streams_participants_dialog_scroll' />").append($list);
+			var pageSize = Math.max(1, Math.min(state.maxLoad || 100, 100));
+			var offset = 0, done = false, loading = false;
+			// Dynamic edge fade: fade whichever end has more content to scroll to.
+			function updateFade() {
+				var el = $scroll[0]; if (!el) { return; }
+				var atTop = el.scrollTop <= 1;
+				var atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+				var g = 'linear-gradient(to bottom, '
+					+ (atTop ? '#000 0' : 'transparent 0, #000 24px') + ', '
+					+ (atBottom ? '#000 100%' : '#000 calc(100% - 24px), transparent 100%') + ')';
+				el.style.webkitMaskImage = g; el.style.maskImage = g;
+			}
+			function loadMore() {
+				if (loading || done) { return; }
+				if (offset >= state.maxOffset) { done = true; return; }
+				loading = true;
+				var limit = Math.min(pageSize, state.maxOffset - offset);
+				Q.req('Streams/participant', ['participants'], function (err, response) {
+					loading = false;
+					var msg = Q.firstErrorMessage(err, response);
+					if (msg) { done = true; return; }
+					var participants = (response.slots && response.slots.participants) || {};
+					var ids = Object.keys(participants);
+					Q.each(participants, function (userId, pt) {
+						// Same presentation as the strip (icon over name), just wrapped
+						// into a grid; icon bumped to 80 so it's crisp at dialog size.
+						$("<div class='Streams_participants_dialog_item' />")
+							.tool('Users/avatar', Q.extend({}, state.avatar, {
+								userId: userId, icon: 80
+							}))
+							.appendTo($list).activate();
+					});
+					offset += ids.length;
+					if (ids.length < limit) { done = true; } // short page == end
+					maybeLoadMore(); updateFade();
+				}, { fields: {
+					publisherId: state.publisherId, streamName: state.streamName,
+					limit: limit, offset: offset, state: 'participating'
+				} });
+			}
+			function maybeLoadMore() {
+				if (done) { return; }
+				var el = $scroll[0];
+				if (!el) { return; }
+				// keep filling until the list overflows the dialog, then on near-bottom
+				if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) { loadMore(); }
+			}
+			$scroll.on('scroll', Q.throttle(function () { maybeLoadMore(); updateFade(); }, 100));
+			Q.Dialogs.push({
+				title: title,
+				className: 'Streams_participants_dialog',
+				content: $scroll,
+				onActivate: function () { loadMore(); updateFade(); }
 			});
-			tool.$pei.attr({
-				src: Q.url('{{Q}}/img/expand.png'),
-				alt: 'expand'
+		});
+	};
+
+	// $summary/$pei are created in refresh(), so defer binding until then.
+	tool._bindExpandTriggers = function () {
+		if (tool._expandBound) { return; }
+		if (state.legacyExpandButton) {
+			if (!(tool.$pei && tool.$pei.length)) { return; }
+			tool.$pei.plugin('Q/clickable').on(Q.Pointer.fastclick, function () {
+				if (state.expanded) {
+					tool.$blanks.show();
+					$te.animate({height: state.originalHeight}, function () { state.expanded = false; });
+					tool.$pei.attr({ src: Q.url('{{Q}}/img/expand.png'), alt: 'expand' });
+					tool.$pet.html('See All');
+				} else {
+					state.originalHeight = $te.height();
+					tool.$blanks.hide();
+					$te.animate({height: tool.$pc.height()}, function () { state.expanded = true; });
+					tool.$pei.attr({ src: Q.url('{{Q}}/img/collapse.png'), alt: 'collapse' });
+					tool.$pet.html('Fewer');
+				}
 			});
-			tool.$pet.html('See All');
+			tool._expandBound = true;
 		} else {
-			state.originalHeight = $te.height();
-			tool.$blanks.hide();
-			$te.animate({height: tool.$pc.height()}, function () {
-				state.expanded = true;
-			});
-			tool.$pei.attr({
-				src: Q.url('{{Q}}/img/collapse.png'),
-				alt: 'collapse'
-			});
-			tool.$pet.html('Fewer');
+			$te.addClass('Streams_participants_noLegacyExpand');
+			if (!(tool.$summary && tool.$summary.length)) { return; }
+			tool.$summary.addClass('Streams_participants_summary_tappable')
+				.plugin('Q/clickable', { triggers: Q.Pointer.fastclick })
+				.on(Q.Pointer.fastclick, tool.showParticipantsDialog);
+			tool._expandBound = true;
 		}
-	});
+	};
+	tool._bindExpandTriggers();
+
+	// Dynamic trailing fade: show the "more to scroll" fade only while the strip
+	// overflows and is not scrolled to its end; drop it once the end is reached.
+	tool._updateScrollFade = function () {
+		var el = tool.$pc && tool.$pc[0];
+		if (!el) { return; }
+		var atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+		$te.toggleClass('Streams_atScrollEnd', atEnd);
+	};
+	tool._initScrollFade = function () {
+		if (state.noAdditionalScrolling) {
+			$te.addClass('Streams_participants_noAdditionalScrolling');
+		}
+		if (!tool._scrollBound && tool.$pc && tool.$pc.length) {
+			tool.$pc.on('scroll', Q.throttle(tool._updateScrollFade, 50));
+			tool._scrollBound = true;
+		}
+		tool._updateScrollFade();
+	};
 
 	Q.Streams.retainWith(tool).get(state.publisherId, state.streamName, function () {
 		var stream = this;

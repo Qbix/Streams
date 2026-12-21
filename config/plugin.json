@@ -69,6 +69,7 @@
 		},
 		"routes@start": {
 			"Streams/participantRoles": { "module": "Streams", "action": "participantRoles" },
+			"Streams/participant": { "module": "Streams", "action": "participant" },
 			"Streams/referrals": { "module": "Streams", "action": "referrals" },
 			"s/:publisherId/:streamName[]": {"module": "Streams", "action": "stream"},
 			"i/:token": {"module": "Streams", "action": "invited"},

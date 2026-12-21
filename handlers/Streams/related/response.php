@@ -143,7 +143,7 @@ function Streams_related_response()
 				$s = $streams[$v[1]];
 			}
 			$fn = Q_Models::fieldKey('Streams_Stream', 'access');
-!			$arr[$k][$fn] = array(
+			$arr[$k][$fn] = array(
 				'readLevel' => $s->get('readLevel', $s->readLevel),
 				'writeLevel' => $s->get('writeLevel', $s->writeLevel),
 				'adminLevel' => $s->get('adminLevel', $s->adminLevel)
