@@ -40,13 +40,21 @@ class Streams_Workspace extends Base_Streams_Workspace
     /**
      * Given a base publisherId and a workspace stack, return the full ordered
      * array of publisherIds to use in a CASCADE WHERE clause.
-     * e.g. ("alice", ["ws2", "ws1"]) => ["alice~ws2", "alice~ws1", "alice"]
-     * The first match in a SELECT wins (most-specific workspace first, base last).
+     *
+     * The stack is given in navigation order, base-to-tip, so the LAST element
+     * is the most important (the current / deepest context you pushed). This
+     * matches the column order (root on the left, current on the right) and the
+     * draft lineage (Original > draft > tip). The cascade is built tip-first so
+     * first-match-wins picks the tip, and writes (which target $ids[0]) land in
+     * the tip workspace; the base publisher has the lowest priority (last).
+     *
+     * e.g. ("alice", ["ws1", "ws2"]) => ["alice~ws2", "alice~ws1", "alice"]
+     *      (ws2 was pushed last, so it wins first-match and receives writes).
      * @method stackedPublisherIds
      * @static
      * @param {string} $publisherId The base publisher id
-     * @param {array} $workspaceNames Ordered workspace names, top of stack first
-     * @return {array} Publisher ids in cascade order
+     * @param {array} $workspaceNames Workspace names in navigation order, tip (most important) last
+     * @return {array} Publisher ids in cascade order, most-specific first, base last
      */
     static function stackedPublisherIds($publisherId, array $workspaceNames)
     {
@@ -54,7 +62,8 @@ class Streams_Workspace extends Base_Streams_Workspace
             return array($publisherId);
         }
         $ids = array();
-        foreach ($workspaceNames as $wsname) {
+        // Tip (last pushed) is most important, so build the cascade tip-first.
+        foreach (array_reverse($workspaceNames) as $wsname) {
             $ids[] = "$publisherId~$wsname";
         }
         $ids[] = $publisherId;
@@ -108,6 +117,49 @@ class Streams_Workspace extends Base_Streams_Workspace
 		$ws->parentName = $parentName;
         $ws->save(true);
         return $ws;
+    }
+
+    /**
+     * Ensure a workspace holds an overlay copy of a base stream, so relations
+     * (including tombstones) can be written under the "base~ws" publisher.
+     * Relating redirects the publisher to the workspace, and the write path
+     * requires the toStream to exist there; this copies the base stream's row
+     * into the workspace namespace once, if it is missing.
+     * @method ensureOverlay
+     * @static
+     * @param {string} $basePublisherId     The publisher the base stream lives under
+     * @param {string} $workspacePublisherId The "base~ws" virtual publisher
+     * @param {string} $streamName
+     * @param {string} [$asUserId=null]      Acting user, for the base fetch
+     * @return {Streams_Stream} the overlay stream in the workspace namespace
+     */
+    static function ensureOverlay($basePublisherId, $workspacePublisherId, $streamName, $asUserId = null)
+    {
+        $row = new Streams_Stream();
+        $row->publisherId = $workspacePublisherId;
+        $row->name = $streamName;
+        if ($existing = $row->retrieve()) {
+            return $existing;
+        }
+        $base = Streams::fetch($asUserId, $basePublisherId, $streamName, '*', array('refetch' => true));
+        $base = is_array($base) ? reset($base) : $base;
+        if (!$base) {
+            throw new Q_Exception_MissingRow(array(
+                'table' => 'stream',
+                'criteria' => "$basePublisherId/$streamName"
+            ));
+        }
+        $s = new Streams_Stream();
+        $s->publisherId = $workspacePublisherId;
+        $s->name = $streamName;
+        foreach (array('type','title','content','icon','attributes') as $f) {
+            if (isset($base->$f)) { $s->$f = $base->$f; }
+        }
+        $s->readLevel  = isset($base->readLevel)  ? $base->readLevel  : 40;
+        $s->writeLevel = isset($base->writeLevel) ? $base->writeLevel : 40;
+        $s->adminLevel = isset($base->adminLevel) ? $base->adminLevel : 40;
+        $s->save();
+        return $s;
     }
 
     /**

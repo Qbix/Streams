@@ -516,24 +516,29 @@ abstract class Streams extends Base_Streams
 		}
 		$allRetrieved = array();
 		if ($namesToFetch) {
+			// Fetch ALL cascade rows (numerically indexed). We must NOT key by
+			// 'name' here: that would collapse the several publisherId rows that
+			// share a name down to one before the priority map runs, letting DB
+			// order decide the winner instead of the workspace stack.
 			$rows = Streams_Stream::select($fields)
 				->where($criteria)
 				->ignoreCache()
 				->options($options)
-				->fetchDbRows(null, '', 'name');
+				->fetchDbRows();
 			// Workspace cascade: for each name, keep only the row from the
-			// highest-priority publisherId (first match in stack order).
+			// highest-priority publisherId (lowest index in stack order).
 			$priorityMap = array_flip($workspacePublisherIds); // publisherId => priority index
-			foreach ($rows as $name => $row) {
+			foreach ($rows as $row) {
+				$name = $row->name;
+				$newPriority = isset($priorityMap[$row->publisherId])
+					? $priorityMap[$row->publisherId]
+					: PHP_INT_MAX;
 				if (!isset($allRetrieved[$name])) {
 					$allRetrieved[$name] = $row;
 				} else {
 					$existing = $allRetrieved[$name];
 					$existingPriority = isset($priorityMap[$existing->publisherId])
 						? $priorityMap[$existing->publisherId]
-						: PHP_INT_MAX;
-					$newPriority = isset($priorityMap[$row->publisherId])
-						? $priorityMap[$row->publisherId]
 						: PHP_INT_MAX;
 					if ($newPriority < $existingPriority) {
 						$allRetrieved[$name] = $row;
@@ -2467,6 +2472,23 @@ abstract class Streams extends Base_Streams
 			if ($workspaces) {
 				$stacked = Streams_Workspace::stackedPublisherIds($toPublisherId, $workspaces);
 				$toPublisherId = $stacked[0];
+				// Re-adding a relation in a workspace clears any tombstone that was
+				// hiding the base relation, so a "Streams/-/<type>" tombstone and the
+				// real relation can't coexist at the same priority level (which would
+				// resolve nondeterministically at read time).
+				if (!empty($type)) {
+					$tombTypes = array();
+					foreach ((is_array($type) ? $type : array($type)) as $t) {
+						$tombTypes[] = 'Streams/-/' . $t;
+					}
+					Streams_RelatedTo::delete()->where(array(
+						'toPublisherId'   => $toPublisherId,
+						'toStreamName'    => $toStreamName,
+						'type'            => $tombTypes,
+						'fromPublisherId' => $fromPublisherId,
+						'fromStreamName'  => $fromStreamName
+					))->execute();
+				}
 			}
 		}
 
@@ -2972,6 +2994,12 @@ abstract class Streams extends Base_Streams
 				$needsTombstone = $topPublisherId && $rt->toPublisherId !== $topPublisherId;
 
 				if ($needsTombstone) {
+					// The tombstone is a relation whose toStream is the workspace's
+					// overlay of the base stream; ensure that overlay exists first,
+					// or the relate below fails with "Missing stream".
+					Streams_Workspace::ensureOverlay(
+						$rt->toPublisherId, $topPublisherId, $rt->toStreamName, $asUserId
+					);
 					Streams::relate(
 						$asUserId,
 						$topPublisherId, $rt->toStreamName,
@@ -4007,7 +4035,29 @@ abstract class Streams extends Base_Streams
 		if (empty($typeWeightArray) || !is_array($typeWeightArray)) {
 			return array();
 		}
- 
+
+		// In a workspace, every weight change is a single override row (no
+		// shift-everyone). Delegate each entry to updateRelation's workspace
+		// path; "+N"/"-N" shift deltas have no base to apply against, so skip them.
+		if (!empty($options['workspaces']) || Q_Request::special('Streams.workspaces', null)) {
+			$workspaces = Streams_Workspace::fromRequest($options);
+			if ($workspaces) {
+				$stacked = Streams_Workspace::stackedPublisherIds($toPublisherId, $workspaces);
+				if ($stacked[0] !== $toPublisherId) {
+					$results = array();
+					foreach ($typeWeightArray as $type => $weight) {
+						if (!is_numeric($weight)) { continue; }
+						$results[$type] = self::updateRelation(
+							$asUserId, $toPublisherId, $toStreamName, $type,
+							$fromPublisherId, $fromStreamName, (float)$weight,
+							0, $options
+						);
+					}
+					return $results;
+				}
+			}
+		}
+
 		// Split typeWeightArray into literal and shift entries.
 		$literalEntries = array();
 		$shiftEntries   = array(); // type => signed delta (float)
@@ -4332,6 +4382,39 @@ abstract class Streams extends Base_Streams
 		$adjustWeights = 1,
 		$options = array())
 	{
+		// Workspace-scoped reorder: write a single override row carrying the new
+		// weight and leave siblings and the base untouched. adjustWeights (the
+		// shift-everyone path) is intentionally NOT applied in a workspace --
+		// the caller passes a fractional target weight (midpoint of the new
+		// neighbours) instead, so only this one relation moves.
+		if (!empty($options['workspaces']) || Q_Request::special('Streams.workspaces', null)) {
+			$workspaces = Streams_Workspace::fromRequest($options);
+			if ($workspaces) {
+				$stacked = Streams_Workspace::stackedPublisherIds($toPublisherId, $workspaces);
+				$topPublisherId = $stacked[0];
+				if ($topPublisherId !== $toPublisherId) {
+					// The override row's toStream must exist under the workspace
+					// publisher, so ensure the parent overlay first.
+					Streams_Workspace::ensureOverlay(
+						$toPublisherId, $topPublisherId, $toStreamName, $asUserId
+					);
+					$rt = new Streams_RelatedTo();
+					$rt->toPublisherId   = $topPublisherId;
+					$rt->toStreamName    = $toStreamName;
+					$rt->type            = $type;
+					$rt->fromPublisherId = $fromPublisherId;
+					$rt->fromStreamName  = $fromStreamName;
+					$existing = $rt->retrieve();
+					if ($existing) {
+						$rt = is_array($existing) ? reset($existing) : $existing;
+					}
+					$rt->weight = $weight;
+					$rt->save();
+					return array('messagesTo' => array(), 'messagesFrom' => array());
+				}
+			}
+		}
+
 		self::getRelations(
 			$asUserId,
 			$toPublisherId,
