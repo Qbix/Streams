@@ -508,7 +508,7 @@ function _continue(tool, callback) {
 			$te.addClass('Streams_participants_noLegacyExpand');
 			if (!(tool.$summary && tool.$summary.length)) { return; }
 			tool.$summary.addClass('Streams_participants_summary_tappable')
-				.plugin('Q/clickable', { triggers: Q.Pointer.fastclick })
+				.plugin('Q/clickable')
 				.on(Q.Pointer.fastclick, tool.showParticipantsDialog);
 			tool._expandBound = true;
 		}
