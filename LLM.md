@@ -373,6 +373,12 @@ $sub = $stream->subscription($userId);  // returns Streams_Subscription or null
 
 Config: `Streams.notifications.onlyIfAllClientsOffline` — suppress push if user has active socket.
 
+Config: `Streams/types/{streamType}/messages/{messageType}/notifyReadLevel` — the read level (`see`, `content`, `participants`, `messages`, and so on) that a person needs on the stream to be notified of that type of message. The default is `messages`, or `participants` for `Streams/joined` and `Streams/left`. An app lowers it where the message says nothing that a person at the lower level could not already read, for example a category's `Streams/relatedTo` for followers when the category keeps its participants private.
+
+Delivery: `Streams_Message.prototype.deliver` tries the destinations of `Streams/rules/deliver/<rule>` in order and stops at the first that works. A destination that is a platform (`telegram`) works only when the platform accepted the message. A rule that is an empty list delivers nowhere and is not an error, and the message stays in the stream for something else to collect, such as a summary.
+
+On SQLite (the development setup of the Calendars app), `Streams_Message.post` in node runs its work in one better-sqlite3 transaction, because the MySQL query it uses elsewhere does not run there. `Streams_Message.prototype.deliver` runs its pipe explicitly, because a synchronous database answers before the pipe is waited on.
+
 ---
 
 ## 8. Invitations

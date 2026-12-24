@@ -1560,6 +1560,15 @@ Sp.notify = function(participant, event, messageOrEphemeral, callback) {
 		t === 'Streams/left' ||
 		t === 'Streams/joined'
 	) ? 'participants' : 'messages';
+	// An app can lower the level for a type of message, when the message says nothing
+	// that a person at that level could not already read. For example a category, whose
+	// participants must not be listed to other people, can tell followers about new relations.
+	var notifyReadLevel = Streams.Stream.getConfigField(
+		this.fields.type, ['messages', t, 'notifyReadLevel'], null
+	);
+	if (notifyReadLevel && Streams.READ_LEVEL[notifyReadLevel] !== undefined) {
+		readLevel = notifyReadLevel;
+	}
 	if (this.get('asUserId') !== userId) {
 		this.calculateAccess(userId, function (err) {
 			if (err) return callback && callback(err);

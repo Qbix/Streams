@@ -163,6 +163,10 @@ Streams_Message.post = function (fields, callback)
 	}, fields);
 	f.sentTime = new Db.Expression("CURRENT_TIMESTAMP");
 	var msg = Streams.Message.construct(f);
+
+	if (_isSqlite(Streams.Stream.db())) {
+		return _postOnSqlite(f, callback);
+	}
 	
 	var query = 
 	 " START TRANSACTION;"
@@ -223,6 +227,83 @@ Streams_Message.post = function (fields, callback)
 		callback && callback.call(stream, null, message);
 	});
 };
+
+/**
+ * Whether the database behind the Streams connection is SQLite, which cannot run the multi-statement
+ * query that Streams.Message.post sends to MySQL (user variables, FOR UPDATE, several statements in one call).
+ * @method _isSqlite
+ * @private
+ * @param {Db} db
+ * @return {Boolean}
+ */
+function _isSqlite(db) {
+	var info = Db.getConnection(db.connName) || {};
+	return /^sqlite/i.test(String(info.dsn || ''));
+}
+
+/**
+ * The SQLite version of Streams.Message.post. It does the same steps in one transaction with
+ * better-sqlite3, which is synchronous: it reads the stream's message count, inserts the message with the next
+ * ordinal, counts the message in message_total, updates the stream, and reads back the stream and the message.
+ * @method _postOnSqlite
+ * @private
+ * @param {Object} f The fields of the message, with the defaults filled in
+ * @param {Function} callback
+ */
+function _postOnSqlite(f, callback) {
+	var db = Streams.Stream.db();
+	var prefix = db.prefix();
+	var connection = db.connection;
+	var stream, message;
+	try {
+		if (!connection) {
+			db.reallyConnect();
+			connection = db.connection;
+		}
+		var streamTable = '"' + prefix + 'stream"';
+		var messageTable = '"' + prefix + 'message"';
+		var totalTable = '"' + prefix + 'message_total"';
+		var post = connection.transaction(function () {
+			var row = connection.prepare(
+				'SELECT messageCount FROM ' + streamTable + ' WHERE publisherId = ? AND name = ?'
+			).get(f.publisherId, f.streamName);
+			if (!row) {
+				throw new Q.Exception("Streams.Message.post: no stream " + f.publisherId + " " + f.streamName);
+			}
+			var ordinal = (parseInt(row.messageCount) || 0) + 1;
+			connection.prepare(
+				'INSERT INTO ' + messageTable + ' (publisherId, streamName, byUserId, byClientId, sentTime, '
+				+ 'type, content, instructions, weight, ordinal) '
+				+ 'VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?)'
+			).run(f.publisherId, f.streamName, f.byUserId, f.byClientId,
+				f.type, f.content, f.instructions, f.weight, ordinal);
+			connection.prepare(
+				'INSERT INTO ' + totalTable + ' (publisherId, streamName, messageType, messageCount) '
+				+ 'VALUES (?, ?, ?, 1) '
+				+ 'ON CONFLICT (publisherId, streamName, messageType) DO UPDATE SET messageCount = messageCount + 1'
+			).run(f.publisherId, f.streamName, f.type);
+			connection.prepare(
+				'UPDATE ' + streamTable + ' SET messageCount = ?, updatedTime = CURRENT_TIMESTAMP '
+				+ 'WHERE publisherId = ? AND name = ?'
+			).run(ordinal, f.publisherId, f.streamName);
+			return {
+				stream: connection.prepare(
+					'SELECT * FROM ' + streamTable + ' WHERE publisherId = ? AND name = ?'
+				).get(f.publisherId, f.streamName),
+				message: connection.prepare(
+					'SELECT * FROM ' + messageTable + ' WHERE publisherId = ? AND streamName = ? AND ordinal = ?'
+				).get(f.publisherId, f.streamName, ordinal)
+			};
+		});
+		var posted = post.immediate();
+		stream = Streams.Stream.construct(posted.stream, true);
+		message = Streams.Message.construct(posted.message);
+	} catch (err) {
+		return callback && callback(err);
+	}
+	Streams.Stream.emit('post', stream, message, stream);
+	callback && callback.call(stream, null, message);
+}
 
 /**
  * Gets the type of the message
@@ -381,6 +462,10 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 		function _next(i) {
 			var destinations = to[i];
 			if (!destinations) {
+				if (i === 0 && Q.isArray(to) && !to.length) {
+					// a rule configured to deliver nowhere, for something else to collect later (such as a digest)
+					return callback(null, null);
+				}
 				return callback(new Error("Streams.Message.prototype.deliver: no destinations"));
 			}
 			if (typeof destinations === 'string') {
@@ -415,7 +500,7 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 						waitFor.push(d);
 					}
 					if (platforms.indexOf(d) >= 0) {
-						_platform(p2.fill(d));
+						_platform(d, p2.fill(d));
 						waitFor.push(d);
 					}
 					p2.fill('proceed')();
@@ -555,7 +640,11 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 		}
 		function _platform(platform, callback) {
 			var appId = Users.appInfo(platform, Q.app.name).appId;
-			Users.ExternalFrom.SELECT('*').WHERE({
+			if (!appId) {
+				// this app has no bot or app on that platform
+				return Q.handle(callback, Users, [null, null]);
+			}
+			Users.ExternalFrom.SELECT('*').where({
 				userId: toUserId,
 				platform: platform,
 				appId: appId
@@ -564,18 +653,32 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 					return callback(err);
 				}
 				var e = externals[0];
+				if (!e) {
+					return Q.handle(callback, Users, [null, null]);
+				}
 				var notification = {
 					alert: o.subject,
 					href: o.url,
 					ref: message.fields.type
 				};
-				if (e) {
-					e.pushNotification(notification);
+				// the destination counts as reached only when the platform accepted the message,
+				// so that a person who blocked the bot is still told by the next destination
+				try {
+					e.pushNotification(notification, {}, function (err) {
+						if (err) {
+							Q.log('Streams.Message.deliver: ' + platform + ' did not accept the notification for '
+								+ toUserId + ': ' + (err.message || err), 'messages');
+						}
+						Q.handle(callback, Users, [err || null, err ? null : e, notification]);
+					});
+				} catch (ex) {
+					Q.log('Streams.Message.deliver: ' + platform + ' threw for ' + toUserId + ': ' + (ex.message || ex), 'messages');
+					Q.handle(callback, Users, [ex]);
 				}
-				Q.handle(callback, Users, [null, e, notification]);
 			});
 		}
-	});
+	// run() because with a synchronous database adapter (SQLite) all three are filled before this point
+	}).run();
 };
 
 /**
