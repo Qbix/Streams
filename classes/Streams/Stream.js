@@ -589,11 +589,14 @@ Sp.calculateAccess = function(asUserId, callback) {
 				break;
 			}
 		}
-		// Match PHP: drop mutable type* rows when an explicit streamName row exists
+		// An explicit streamName row overrides a type* row about the same users.
+		// As in PHP, type* rows granting by label or participant role still apply,
+		// otherwise a row for the hosts alone would take away the guests' access.
 		var rows = [];
 		for (i = 0; i < accesses.length; ++i) {
 			row = accesses[i];
-			if (hasExact && row.fields.streamName === mutableName) {
+			if (hasExact && row.fields.streamName === mutableName
+			&& !row.fields.ofContactLabel && !row.fields.ofParticipantRole) {
 				continue;
 			}
 			rows.push(row);

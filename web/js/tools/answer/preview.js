@@ -135,7 +135,7 @@ Q.Tool.define("Streams/answer/preview", ["Streams/preview"], function _Streams_a
 								return console.warn(msg);
 							}
 
-							$(avatarTool.element).attr('data-touchlabel', participant.getExtra('content'));
+							$(avatarTool.element).attr('data-touchlabel', (participant.getExtra('content') || '').encodeHTML());
 						});
 					});
 				});
@@ -225,7 +225,7 @@ Q.Tool.define("Streams/answer/preview", ["Streams/preview"], function _Streams_a
 
 		var $avatar = participantsTool.avatarExists(byUserId);
 		if ($avatar instanceof jQuery && $avatar.length) {
-			$avatar.attr('data-touchlabel', content);
+			$avatar.attr('data-touchlabel', (content || '').encodeHTML());
 		}
 	}
 });
