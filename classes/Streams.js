@@ -2100,13 +2100,33 @@ var _clientHandlers = {
 	 */
 	transcriptStart: function (data) {
 		var client = this;
+		if (!Q.Utils.validateCapability(client.capability, 'Users/socket')) return;
 		var userId = client.capability && client.capability.userId;
 		if (!userId) return;
-		var Transcript = Q.require('Streams/Transcript');
 		var TranscriptSession = Q.require('Streams/Transcript/Session');
 		var transcriptEmitter = Q.require('Streams/TranscriptEmitter').transcriptEmitter;
-		var session = TranscriptSession.create(client, userId, data, Q);
-		transcriptEmitter.emitSessionStart(session, Q);
+		function _start(d) {
+			var session = TranscriptSession.create(client, userId, d, Q);
+			transcriptEmitter.emitSessionStart(session, Q);
+		}
+		data = (data && typeof data === 'object') ? data : {};
+		var publisherId = data.publisherId, streamName = data.streamName;
+		if (!publisherId && !streamName) return _start(data);
+		// Each final utterance is posted to this stream as the speaker, so the
+		// speaker must be allowed to post there. Without this check any signed-in
+		// user could write into any stream, private chats included.
+		if (typeof publisherId !== 'string' || typeof streamName !== 'string') return;
+		Streams.fetchOne(userId, publisherId, streamName, function (err, stream) {
+			if (err || !stream) return;
+			stream.testWriteLevel('post', function (err, allowed) {
+				if (err || !allowed) {
+					Q.log && Q.log('Streams.transcriptStart: ' + userId
+						+ ' may not post to ' + publisherId + ' ' + streamName);
+					return;
+				}
+				_start(data);
+			});
+		});
 	},
 
 	/**
@@ -2148,7 +2168,9 @@ var _clientHandlers = {
 		var Transcript = Q.require('Streams/Transcript');
 		var TranscriptSession = Q.require('Streams/Transcript/Session');
 		var session = TranscriptSession.get(client.id);
-		if (!session) return;
+		if (!session || !data || typeof data !== 'object') return;
+		// The speaker is whoever owns this socket, never a name the browser sends.
+		data = Object.assign({}, data, { speaker: session.userId });
 		Transcript.process(session, data, Q, Users);
 	},
 
