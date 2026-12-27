@@ -4352,9 +4352,9 @@ Ap.displayName = function _Avatar_prototype_displayName (options, fallback) {
 	} else if (fn && ln) {
 		return fn2 + ' ' + ln2;
 	} else if (fn && !ln) {
-		return u ? fn2 + ' ' + u2 : fn2;
+		return u ? fn2 + ' (' + u2 + ')' : fn2;
 	} else if (!fn && ln) {
-		return u ? u2 + ' ' + ln2 : ln2;
+		return u ? '(' + u2 + ') ' + ln2 : ln2;
 	} else {
 		return u ? u2 : f2;
 	}

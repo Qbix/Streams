@@ -253,9 +253,9 @@ class Streams_Avatar extends Base_Streams_Avatar
 		} else if ($fn and $ln) {
 			return "$fn2 $ln2";
 		} else if ($fn and !$ln) {
-			return $u ? "$fn2 $u2" : $fn2;
+			return $u ? "$fn2 ($u2)" : $fn2;
 		} else if (!$fn and $ln) {
-			return $u ? "$u2 $ln2" : $ln2;
+			return $u ? "($u2) $ln2" : $ln2;
 		} else {
 			return $u ? $u2 : $f2;
 		}

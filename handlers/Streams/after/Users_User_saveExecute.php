@@ -13,9 +13,14 @@ function Streams_after_Users_User_saveExecute($params)
 	$modifiedFields = $params['modifiedFields'];
 	$user = $params['row'];
 	$updates = array();
+	// Propagate a username change to every avatar for this publisher. An empty
+	// username is only skipped when the row is being inserted -- new users are
+	// created with a blank username, and blanking avatars then would be churn.
+	// On an update, clearing the username to '' is intentional and must
+	// propagate, or avatars keep showing the old username.
 	if (isset($modifiedFields['username'])
 	&& $modifiedFields['username'] !== null
-	&& $modifiedFields['username'] !== '') {
+	&& ($modifiedFields['username'] !== '' || empty($params['inserted']))) {
 		$updates['username'] = $modifiedFields['username'];
 	}
 	if (isset($modifiedFields['icon'])) {
@@ -325,8 +330,12 @@ function Streams_after_Users_User_saveExecute($params)
 					continue;
 				}
 
-				// Do not blank Streams/user/username when Users.username was cleared on conflict
-				if ($field === 'username' && ($value === null || $value === '')) {
+				// Don't blank Streams/user/username when the username was never
+				// set (null) or is being cleared as a new user is inserted. On
+				// an update, clearing it to '' is intentional and should blank
+				// the profile username stream to match.
+				if ($field === 'username'
+				&& ($value === null || ($value === '' && !empty($params['inserted'])))) {
 					continue;
 				}
 
