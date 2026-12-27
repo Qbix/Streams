@@ -52,8 +52,10 @@ function Streams_related_response()
 	$isCategory = !(empty($_REQUEST['isCategory']) || strtolower($_REQUEST['isCategory']) === 'false');
 	$withParticipant = Q::ifset($_REQUEST, 'withParticipant', true) === "false" ? false : true;
 
+	// Not 'filter': Streams::related() calls it as a PHP function, so it must
+	// only ever come from server-side code, never from the request.
 	$options = Q::take($_REQUEST, array(
-		'limit', 'offset', 'min', 'max', 'type', 'prefix', 'filter', 'dontFilterUsers'
+		'limit', 'offset', 'min', 'max', 'type', 'prefix', 'dontFilterUsers'
 	));
 	$options['relationsOnly'] = !$streams_requested;
 	$options['orderBy'] = filter_var(Q::ifset($_REQUEST, 'ascending', 'false'), FILTER_VALIDATE_BOOLEAN);

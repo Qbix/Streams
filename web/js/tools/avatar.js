@@ -305,7 +305,9 @@ Q.Tool.define("Users/avatar", function Users_avatar_tool(options) {
 			// optimistic: show temporary avatar info
 			var uid = state.userId || "@me";
 
-			Q.Optimistic.onBegin("avatar", uid).set(_optimisticRender, tool);
+			Q.Optimistic.onBegin("avatar", uid).set(function (payload) {
+				_optimisticRender(tool, payload);
+			}, tool);
 
 			// resolve
 			Q.Optimistic.onResolve("avatar", uid).set(function () {

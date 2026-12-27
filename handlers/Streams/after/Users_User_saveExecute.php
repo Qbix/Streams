@@ -2,11 +2,10 @@
 
 function Streams_after_Users_User_saveExecute($params)
 {
-	static $processing;
-	if ($processing) {
+	if (!empty(Q_Request::$once['Streams/after/Users_User_saveExecute:processing'])) {
 		return;
 	}
-	$processing = true;
+	Q_Request::$once['Streams/after/Users_User_saveExecute:processing'] = true;
 	$prevAllowCaching = Db::allowCaching(false);
 
 	// If the username or icon was somehow modified,
@@ -38,7 +37,7 @@ function Streams_after_Users_User_saveExecute($params)
 		unset($mf['preferrredLanguage']);
 		unset($mf['xids']);
 		if (empty($mf)) {
-			$processing = false;
+			Q_Request::$once['Streams/after/Users_User_saveExecute:processing'] = false;
 			Db::allowCaching($prevAllowCaching);
 			return;
 		}
@@ -348,5 +347,5 @@ function Streams_after_Users_User_saveExecute($params)
 
 	Db::allowCaching($prevAllowCaching);
 
-	$processing = false;
+	Q_Request::$once['Streams/after/Users_User_saveExecute:processing'] = false;
 }

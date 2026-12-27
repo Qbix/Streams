@@ -6609,6 +6609,10 @@ abstract class Streams extends Base_Streams
 			.DS.Q_Utils::splitId($invitingUserId);
 	}
 	
+	// Per-request cache. A class property, so persistent servers can reset it.
+	protected static $userStreamsTree_p = null;
+	protected static $userStreamsTree_previousArr = null;
+
 	/**
 	 * Use this function to merge all the files under Streams/userStreams config,
 	 * and get descriptions of all potential user streams, indexed by their name.
@@ -6621,22 +6625,20 @@ abstract class Streams extends Base_Streams
 	 */
 	static function userStreamsTree()
 	{
-		static $p = null;
-		static $previousArr = null;
 
 		$arr = Q_Config::get('Streams', 'userStreams', array());
-		if ($p && $previousArr === $arr) {
-			return $p;
+		if (self::$userStreamsTree_p && self::$userStreamsTree_previousArr === $arr) {
+			return self::$userStreamsTree_p;
 		}
-		$previousArr = $arr;
+		self::$userStreamsTree_previousArr = $arr;
 
-		$p = new Q_Tree();
+		self::$userStreamsTree_p = new Q_Tree();
 		$app = Q::app();
 
 		foreach ($arr as $k => $v) {
 			$PREFIX = ($k === $app ? 'APP' : strtoupper($k).'_PLUGIN');
 			$path = constant($PREFIX . '_CONFIG_DIR');
-			$p->load($path . DS . $v);
+			self::$userStreamsTree_p->load($path . DS . $v);
 		}
 
 		// Interpolate each top-level entry
@@ -6647,19 +6649,19 @@ abstract class Streams extends Base_Streams
 		$vars = compact(
 			'communityId', 'currentCommunityId', 'loggedInUserId'
 		);
-		$all = $p->getAll();
+		$all = self::$userStreamsTree_p->getAll();
 		$interp = array();
 		foreach ($all as $key => $value) {
 			$newKey = Q::interpolate($key, $vars);
 			if ($newKey !== $key) {
-				$p->clear($key);
+				self::$userStreamsTree_p->clear($key);
 				$interp[$newKey] = $value;
 			}
 		}
 		foreach ($interp as $k => $v) {
-			$p->set($k, $v);
+			self::$userStreamsTree_p->set($k, $v);
 		}
-		return $p;
+		return self::$userStreamsTree_p;
 	}
 	
 	/**

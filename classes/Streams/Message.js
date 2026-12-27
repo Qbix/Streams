@@ -387,6 +387,8 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 		fields.toUser = params.user[1];
 		fields.toAvatar = params.avatar[1];
 		fields.fromAvatar = params.fromAvatar[1];
+		// for templates and for methods of custom message classes
+		fields.language = (subjects.user && subjects.user.fields.preferredLanguage) || Q.Text.language;
 		var to = Q.Config.get(
 			['Streams', 'rules', 'deliver', deliver.to],
 			['devices', 'email', 'mobile']
@@ -401,7 +403,7 @@ Streams_Message.prototype.deliver = function(stream, toUserId, deliver, avatar, 
 			stream: stream,
 			streamUrl: streamUrl,
 			message: message,
-			url: message.getInstruction("url") || streamUrl,
+			url: fields.url || (fields.url = message.getInstruction("url") || streamUrl),
 			icon: Q.url(stream.iconUrl(80)),
 			user: subjects.user,
 			avatar: avatar,

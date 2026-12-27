@@ -12,11 +12,10 @@ function Streams_before_Q_objects()
 		}
 	}
 	
-	static $alreadyExecuted = false;
-	if ($alreadyExecuted) {
+	if (!empty(Q_Request::$once['Streams/before/Q_objects:alreadyExecuted'])) {
 		return; // this can happen during e.g. Q_Response::forward()
 	}
-	$alreadyExecuted = true;
+	Q_Request::$once['Streams/before/Q_objects:alreadyExecuted'] = true;
 
 	$invite = Streams_Invite::fromToken($token, true);
 	
@@ -72,9 +71,10 @@ function Streams_before_Q_objects()
 	// user just landed on a page, don't expect nonce from client
 	Q_Session::setNonce();
 	$liu = Users::loggedInUser();	
-	if (!$liu and $invite->userId) {
+	if (!$liu and $invite->userId and $invite->state === 'pending') {
 		// invite was for a speciic user, and 
-		// log the invited user in only if they weren't logged in before
+		// log the invited user in only if they weren't logged in before.
+		// Expired, declined, accepted etc. invites no longer log anyone in.
 		$user = new Users_User();
 		$user->id = $invite->userId;
 		if (!$user->retrieve()) {

@@ -1432,6 +1432,12 @@ Sp.notify = function(participant, event, messageOrEphemeral, callback) {
 				return callback && callback(null, []);
 			}
 
+			// a type of message can be configured not to email or text the person who caused it
+			if (userId === messageOrEphemeral.fields.byUserId
+			&& Streams.Stream.getConfigField(stream.fields.type, ['messages', messageOrEphemeral.getType(), 'skipAuthor'], false)) {
+				return callback && callback(null, []);
+			}
+
 			// don't send offline notifications if paused
 			if (Streams.Notification.paused) {
 				return callback && callback(null, false)
@@ -1465,7 +1471,7 @@ Sp.notify = function(participant, event, messageOrEphemeral, callback) {
 			var byUserId = message.fields.byUserId;
 			Streams.Avatar.fetch(userId, byUserId, function (err, avatar) {
 				if (err) {
-					callback && callback(err, []);
+					return callback && callback(err, []);
 				}
 				var logfile = Q.Config.get(
 					['Streams', 'types', '*', 'messages', '*', 'log'],

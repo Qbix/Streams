@@ -22,11 +22,10 @@ function Streams_before_Users_canManageContacts($params, &$result)
 		return;
 	}
 	if ($label and $stream->testWriteLevel('edit')) {
-		$prefixes = $stream->getAttribute('prefixes', null);
-		if (!isset($prefixes)) {
-			$result = true;
-			return;
-		}
+		// An unset "prefixes" means the safe default, not every label: edit on a
+		// contacts stream must not by itself hand out role labels. To allow a
+		// wider set, set the stream's "prefixes" attribute.
+		$prefixes = $stream->getAttribute('prefixes', array('Users/', 'Streams/'));
 		foreach ($prefixes as $prefix) {
 			if (Q::startsWith($label, $prefix)) {
 				$result = true;
