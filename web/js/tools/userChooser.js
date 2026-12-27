@@ -64,8 +64,6 @@ Q.Tool.define("Streams/userChooser", function(o) {
 		top: offset.top + tool.$input.outerHeight() + 'px',
 		width: tool.$input.outerWidth(),
 		'z-index': Q.zIndexTopmost() + 1,
-		background: 'white',
-		border: 'solid 1px #99a',
 		height: state.resultsHeight,
 		'tab-index': 9000
 	}).on(Q.Pointer.start.eventName + ' focusin', function () {

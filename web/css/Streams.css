@@ -429,6 +429,14 @@
 .Streams_userChooser_tool input { width: 100%; }
 .Streams_userChooser_results { overflow-y: auto; max-height: 500px; overflow-x: hidden;}
 .Streams_userChooser_results a { cursor: pointer; }
+.Streams_userChooser_results { background: white; color: black; border: solid 1px #99a; }
+.Streams_userChooser_results a, .Streams_userChooser_results a:visited { color: inherit; }
+.Streams_userChooser_results a img { margin-right: 8px; }
+.Streams_userChooser_results a.Q_selected { background: #cfe0f2; color: black; outline: none; box-shadow: none; }
+@media (prefers-color-scheme: dark) {
+	.Streams_userChooser_results { background: #2a2a2a; color: white; border-color: #555; }
+	.Streams_userChooser_results a.Q_selected { background: #444; color: white; }
+}
 .Streams_userChooser_hidden { display: none; }
 
 /* Streams subcription tool */
