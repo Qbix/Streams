@@ -39,6 +39,7 @@ function Users_after_Q_image_save($params, &$authorized)
                     'baseUrlPlaceholder' => true
                 ));
                 $user->save(); // triggers any registered hooks
+                Q::event('Users/icon/changed', @compact('user', 'path', 'subpath'), 'after');
                 Users::$cache['iconUrlWasChanged'] = true;
             } else {
                 Users::$cache['iconUrlWasChanged'] = false;
@@ -56,6 +57,7 @@ function Users_after_Q_image_save($params, &$authorized)
 						'baseUrlPlaceholder' => true
 					));
                     $user->save();
+                    Q::event('Users/icon/changed', @compact('user', 'path', 'subpath'), 'after');
                 }
             }
         }
@@ -98,6 +100,9 @@ function Users_after_Q_image_save($params, &$authorized)
 				'baseUrlPlaceholder' => true
 			));
             $anotherUser->save(); // triggers any registered hooks
+            Q::event('Users/icon/changed', array(
+            	'user' => $anotherUser, 'path' => $path, 'subpath' => $subpath
+            ), 'after');
             Users::$cache['iconUrlWasChanged'] = true;
         } else {
             Users::$cache['iconUrlWasChanged'] = false;
