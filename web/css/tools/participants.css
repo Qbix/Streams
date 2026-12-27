@@ -64,6 +64,11 @@
 	display: block; visibility: visible; pointer-events: auto;
 }
 
+.Streams_participants_tool .Streams_participants_controls_tappable,
+.Streams_participants_tool.Q_overflowed .Streams_participants_controls {
+	cursor: pointer;
+}
+
 .Streams_participants_tool .Streams_participants_expand img {
 	width: 40px; height: 40px;
 }
@@ -88,6 +93,14 @@
 .Streams_participants_tool.Streams_participants_noAdditionalScrolling .Streams_participants_container {
 	overflow-x: hidden !important;
 	white-space: normal;
+}
+
+/* legacyExpandButton: "See All" wraps the strip in place */
+.Streams_participants_tool.Streams_participants_expanded .Streams_participants_container {
+	overflow-x: hidden !important;
+	white-space: normal;
+	-webkit-mask-image: none !important;
+	        mask-image: none !important;
 }
 
 /* Trailing fade, shown only while the row overflows AND is not scrolled to the
@@ -143,7 +156,7 @@
 	align-content: flex-start;
 	padding: 14px 4px;
 }
-.Streams_participants_dialog_item {
+.Streams_participants_dialog_list .Streams_participants_dialog_item {
 	width: 25%;
 	box-sizing: border-box;
 	display: inline-flex;
@@ -153,7 +166,7 @@
 	overflow: hidden;
 	margin-bottom: 16px;
 }
-.Streams_participants_dialog_item .Users_avatar_icon {
+.Streams_participants_dialog_list .Streams_participants_dialog_item .Users_avatar_icon {
 	width: 52px;
 	height: 52px;
 	border-radius: 50%;
@@ -161,13 +174,13 @@
 	margin-bottom: 6px;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
-.Streams_participants_dialog_item .Users_avatar_name,
-.Streams_participants_dialog_item .Users_avatar_contents {
+.Streams_participants_dialog_list .Streams_participants_dialog_item .Users_avatar_name,
+.Streams_participants_dialog_list .Streams_participants_dialog_item .Users_avatar_contents {
 	font-size: 12px;
 	line-height: 1.2;
 	max-width: 80px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: #222;
+	color: inherit; /* the dialog's own text color, light or dark */
 }

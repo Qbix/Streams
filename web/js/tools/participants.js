@@ -72,6 +72,7 @@ function _Streams_participants(options) {
 		} else {
 			tool.element.removeClass('Streams_noParticipants');
 		}
+		tool._updateOverflow();
 	}, tool);
 
 	tool.Q.onStateChanged('ordering').set(this.orderAvatars.bind(this));
@@ -111,7 +112,7 @@ function _Streams_participants(options) {
 	},
 	showSummary: true,
 	showControls: false,
-	legacyExpandButton: false, // true keeps the old in-place expand button; by default tapping the count opens a dialog of all participants
+	legacyExpandButton: false, // true keeps the old in-place expand button; by default tapping "See All" or the count opens a dialog of all participants
 	showBlanks: false,
 	onRefresh: new Q.Event(),
 	onInvited: new Q.Event(function (err, data) {
@@ -265,28 +266,35 @@ function _Streams_participants(options) {
 			_continue(tool, callback);
 
 		}, {participants: state.maxLoad});
-
-		// adjust Streams_participants_container on tool width changed
-		Q.onLayout(tool.$pc[0]).set(function () {
-			tool._updateScrollFade && tool._updateScrollFade();
-			if (state.showControls || !state.legacyExpandButton) {
-				var $pcw = tool.$pc.innerWidth();
-				var avatarsWidth = 0;
-				$(".Streams_participants_invite", tool.$pc).add(".Users_avatar_tool", tool.$avatars).each(function () {
-					avatarsWidth += $(this).outerWidth(true);
-				});
-				var overflowed = ($pcw > 0 && avatarsWidth > $pcw);
-				if (overflowed) {
-					if (!state.overflowed) {
-						$te.addClass('Q_overflowed');
-					}
-				} else {
-					$te.removeClass('Q_overflowed');
-					tool.$blanks.show();
-				}
-				state.overflowed = overflowed;
-			}
-		}, tool); 
+	},
+	/**
+	 * Toggles Q_overflowed, which shows the "See All" controls, when the strip
+	 * can't show everyone: the avatars don't fit, or there are more than maxShow.
+	 * @method _updateOverflow
+	 */
+	_updateOverflow: function () {
+		var tool = this;
+		var state = tool.state;
+		tool._updateScrollFade && tool._updateScrollFade();
+		if (!tool.$pc || !tool.$pc.length
+		|| (state.legacyExpandButton && !state.showControls)) {
+			return;
+		}
+		var $pcw = tool.$pc.innerWidth();
+		var avatarsWidth = 0;
+		$(".Streams_participants_invite", tool.$pc).add(".Users_avatar_tool", tool.$avatars).each(function () {
+			avatarsWidth += $(this).outerWidth(true);
+		});
+		// the legacy button only expands what was already loaded into the strip,
+		// while the dialog can also show the participants beyond maxShow
+		var truncated = !state.legacyExpandButton
+			&& state.maxShow && state.count > state.maxShow;
+		var overflowed = ($pcw > 0 && (truncated || avatarsWidth > $pcw));
+		$(tool.element).toggleClass('Q_overflowed', overflowed);
+		if (!overflowed) {
+			tool.$blanks.show();
+		}
+		state.overflowed = overflowed;
 	},
 	/**
 	 * Check if avatar exists
@@ -484,34 +492,46 @@ function _continue(tool, callback) {
 		});
 	};
 
-	// $summary/$pei are created in refresh(), so defer binding until then.
+	// $summary and $controls are created in refresh(), so defer binding until then.
 	tool._bindExpandTriggers = function () {
-		if (tool._expandBound) { return; }
+		if (tool._expandBound
+		|| !(tool.$controls && tool.$controls.length)
+		|| !(tool.$summary && tool.$summary.length)) {
+			return;
+		}
+		// the count opens the dialog in both modes
+		tool.$summary.addClass('Streams_participants_summary_tappable')
+			.plugin('Q/clickable')
+			.on(Q.Pointer.fastclick, tool.showParticipantsDialog);
 		if (state.legacyExpandButton) {
-			if (!(tool.$pei && tool.$pei.length)) { return; }
-			tool.$pei.plugin('Q/clickable').on(Q.Pointer.fastclick, function () {
+			tool.$controls.on(Q.Pointer.fastclick, function () {
 				if (state.expanded) {
-					tool.$blanks.show();
-					$te.animate({height: state.originalHeight}, function () { state.expanded = false; });
+					state.expanded = false;
 					tool.$pei.attr({ src: Q.url('{{Q}}/img/expand.png'), alt: 'expand' });
 					tool.$pet.html('See All');
+					$te.stop().animate({height: state.originalHeight}, function () {
+						$te.removeClass('Streams_participants_expanded').css('height', '');
+						tool.$blanks.show();
+						tool._updateOverflow();
+					});
 				} else {
+					state.expanded = true;
 					state.originalHeight = $te.height();
 					tool.$blanks.hide();
-					$te.animate({height: tool.$pc.height()}, function () { state.expanded = true; });
+					// keep the current height while the avatars wrap, then grow to fit
+					$te.stop().height(state.originalHeight).addClass('Streams_participants_expanded');
 					tool.$pei.attr({ src: Q.url('{{Q}}/img/collapse.png'), alt: 'collapse' });
 					tool.$pet.html('Fewer');
+					$te.animate({height: tool.$pc[0].scrollHeight});
 				}
 			});
-			tool._expandBound = true;
 		} else {
 			$te.addClass('Streams_participants_noLegacyExpand');
-			if (!(tool.$summary && tool.$summary.length)) { return; }
-			tool.$summary.addClass('Streams_participants_summary_tappable')
-				.plugin('Q/clickable')
+			// so does "See All", since apps often hide one of the two
+			tool.$controls.addClass('Streams_participants_controls_tappable')
 				.on(Q.Pointer.fastclick, tool.showParticipantsDialog);
-			tool._expandBound = true;
 		}
+		tool._expandBound = true;
 	};
 	tool._bindExpandTriggers();
 
@@ -533,6 +553,12 @@ function _continue(tool, callback) {
 		}
 		tool._updateScrollFade();
 	};
+
+	// adjust Streams_participants_container on tool width changed
+	tool._initScrollFade();
+	Q.onLayout(tool.$pc[0]).set(function () {
+		tool._updateOverflow();
+	}, tool);
 
 	Q.Streams.retainWith(tool).get(state.publisherId, state.streamName, function () {
 		var stream = this;
