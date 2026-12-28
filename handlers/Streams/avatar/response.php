@@ -10,14 +10,30 @@ function Streams_avatar_response()
 
 	if (isset($prefix)) {
 		$options = @compact('limit', 'public', 'communities', 'platform');
-		if ($prefix or !$asUserId) {
+		// only the userChooser asks for details, and it wants people ranked
+		$details = (array)Q::ifset($_REQUEST, 'details', array());
+		$inCommon = $asUserId
+			&& filter_var(Q::ifset($details, 'interests', false), FILTER_VALIDATE_BOOLEAN)
+			&& !Q_Config::get('Streams', 'userChooser', 'interests', 'ignoreWhenSorting', false);
+		if ($inCommon) {
+			$first = array();
+			if (!$prefix) {
+				$contactIds = Users_Contact::fetchUserIds($asUserId, $options);
+				if ($contactIds) {
+					$first = Streams_Avatar::fetch($asUserId, $contactIds, 'publisherId');
+				}
+			}
+			$avatars = Streams_Avatar::fetchByPrefixInCommon(
+				$asUserId, $prefix, $options, $first
+			);
+		} else if ($prefix or !$asUserId) {
 			$avatars = Streams_Avatar::fetchByPrefix(
 				$asUserId, 
 				$prefix, 
 				$options
 			);
 		} else {
-			$userIds = Users_Contact::fetchUserIds($options);
+			$userIds = Users_Contact::fetchUserIds($asUserId, $options);
 			$avatars = Streams_Avatar::fetch($asUserId, $userIds);
 			$count = count($userIds);
 			if ($count < $limit) {

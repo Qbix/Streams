@@ -89,8 +89,70 @@ Q.Tool.define("Streams/userChooser", function(o) {
 			'background-image': 'url(' +Q.url('/{{Q}}/img/throbbers/loading.gif') + ')',
 			'background-repeat': 'no-repeat'
 		});
-		Q.Streams.Avatar.byPrefix(tool.$input.val().toLowerCase(), onResponse, options);
+		_withRecent(options, onResponse);
 	}, 500);
+
+	function _recentKey () {
+		return Q.Streams.userChooser.lsKey + "\t" + state.initialList.key;
+	}
+
+	function _recentUserIds () {
+		var userIds = [];
+		try {
+			userIds = JSON.parse(localStorage.getItem(_recentKey())) || [];
+		} catch (e) {}
+		return userIds.filter(function (userId, i) {
+			return userIds.indexOf(userId) === i;
+		}).slice(0, (state.initialList && state.initialList.limit) || 0);
+	}
+
+	// same rules as the server: one word starts any name, two words start two
+	function _matches (avatar, query) {
+		var words = query.split(/\s+/);
+		var names = ['firstName', 'lastName', 'username'].map(function (field) {
+			return String(avatar[field] || '').toLowerCase();
+		});
+		var starts = function (i, word) {
+			return names[i].indexOf(word) === 0;
+		};
+		if (words.length < 2) {
+			return starts(0, words[0]) || starts(1, words[0]) || starts(2, words[0]);
+		}
+		return (starts(0, words[0]) && (starts(1, words[1]) || starts(2, words[1])))
+			|| (starts(2, words[0]) && starts(1, words[1]));
+	}
+
+	// recently chosen people come first, newest first, then the server's order
+	function _withRecent (options, onResponse) {
+		var query = tool.$input.val().toLowerCase();
+		var userIds = _recentUserIds();
+		Q.Streams.Avatar.get.all(userIds, function (params, subjects) {
+			// also ask for details about the people chosen recently
+			var withRecent = userIds.length ? Q.extend({}, options, {
+				details: Q.extend({}, options.details, {userIds: userIds})
+			}) : options;
+			Q.Streams.Avatar.byPrefix(query, function (err, avatars, details) {
+				if (tool.$input.val().toLowerCase() !== query) {
+					return; // they kept typing
+				}
+				if (!tool.state.showResultsAnyway && !$te.is(':visible')) {
+					return false;
+				}
+				if (err) {
+					return onResponse(err);
+				}
+				var ordered = {};
+				userIds.forEach(function (userId) {
+					var avatar = avatars[userId] || subjects[userId];
+					if (avatar && (!query || avatars[userId]
+					|| (!state.platform && _matches(avatar, query)))) {
+						ordered[userId] = avatar;
+					}
+				});
+				onResponse(null, Q.extend(ordered, avatars), details);
+			}, withRecent);
+		});
+	}
 
 	var doQuery = function (event) {
 
@@ -113,20 +175,7 @@ Q.Tool.define("Streams/userChooser", function(o) {
 
 		if ([38, 40, 13].indexOf(event.keyCode) < 1
 		&& !query && Date.now() - tool.lastChooseTime > 1000) {
-			var key = Q.Streams.userChooser.lsKey + "\t" + state.initialList.key;
-			var userIds = JSON.parse(localStorage.getItem(key)) || [];
-			Q.Streams.Avatar.get.all(userIds, function (params, subjects) {
-				// also ask for details about the people chosen recently
-				var withRecent = Q.extend({}, options, {
-					details: Q.extend({}, options.details, {userIds: userIds})
-				});
-				Q.Streams.Avatar.byPrefix(tool.$input.val().toLowerCase(), function (err, avatars, details) {
-					if (!tool.state.showResultsAnyway && !$te.is(':visible')) {
-						return false;
-					}
-					onResponse(null, Q.extend({}, subjects, avatars), details);
-				}, withRecent)
-			});
+			_withRecent(options, onResponse);
 			lastQuery = query;
 		}
 
@@ -199,15 +248,15 @@ Q.Tool.define("Streams/userChooser", function(o) {
 				avatar: avatar
 			}
 			tool.$input.blur().val('');
-			var key = Q.Streams.userChooser.lsKey + "\t" + state.initialList.key;
-			var userIds = JSON.parse(localStorage.getItem(key)) || [];
+			var userIds = _recentUserIds().filter(function (id) {
+				return id !== userId;
+			});
 			userIds.unshift(userId);
-			if (userIds.length > state) {
-				if (userIds.length > state.initialList.limit) {
-					userIds = userIds.slice(0, state.initialList.limit);
-				}
-			}
-			localStorage.setItem(key, JSON.stringify(userIds));
+			try {
+				localStorage.setItem(_recentKey(), JSON.stringify(
+					userIds.slice(0, state.initialList.limit)
+				));
+			} catch (e) {}
 			tool.lastChooseTime = Date.now();
 			Q.handle(tool.onChoose, this, [userId, avatar]);
 			tool.end();
