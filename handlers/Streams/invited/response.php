@@ -46,9 +46,9 @@ function Streams_invited_preview($invite)
 		'og:type' => 'website',
 		'og:title' => $stream->title,
 		'og:description' => mb_substr($description, 0, 300, 'UTF-8'),
-		'og:image' => Streams_invited_preview_image($stream),
+		'og:image' => $stream->previewImageUrl(),
 		'og:url' => Q_Uri::url("Streams/invited token={$invite->token}"),
-		'twitter:card' => 'summary'
+		'twitter:card' => 'summary_large_image'
 	);
 	if (false === Q::event(
 		'Streams/invited/preview',
@@ -73,20 +73,4 @@ function Streams_invited_preview($invite)
 		echo "<meta $attribute=\"" . $h($property) . "\" content=\"" . $h($content) . "\">\n";
 	}
 	echo "</head><body></body></html>\n";
-}
-
-/**
- * The largest size that exists for the stream's icon, since different
- * sets of icons come in different sizes.
- */
-function Streams_invited_preview_image($stream)
-{
-	foreach (array('400.png', '500x.png', '200.png', '80.png') as $basename) {
-		$url = $stream->iconUrl($basename);
-		$filename = Q_Uri::filenameFromUrl($url);
-		if ($filename and file_exists($filename)) {
-			return $url;
-		}
-	}
-	return $stream->iconUrl('400.png'); // possibly stored elsewhere
 }

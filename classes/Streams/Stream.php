@@ -3285,6 +3285,40 @@ class Streams_Stream extends Base_Streams_Stream
 	}
 	
 	/**
+	 * The URL of the largest image of the stream's icon that actually exists,
+	 * for link previews. Different kinds of icons come in different sizes
+	 * and formats, so a size can't be assumed.
+	 * @method previewImageUrl
+	 * @return {string}
+	 */
+	function previewImageUrl()
+	{
+		$basenames = array(
+			'1000x.jpg', '1000x.png', '400.png', '500x.jpg', '500x.png',
+			'200x.jpg', '200.png', '80.jpg', '80.png'
+		);
+		foreach ($basenames as $basename) {
+			$url = $this->iconUrl($basename);
+			$parts = explode('?', $url);
+			$filename = Q_Uri::filenameFromUrl(reset($parts));
+			if (!$filename) {
+				// stored elsewhere, so we can't check which sizes exist
+				break;
+			}
+			if (file_exists($filename)) {
+				return $url;
+			}
+		}
+		$sizes = array();
+		try {
+			$sizes = Q_Image::getSizes($this->type);
+		} catch (Exception $e) {
+			$sizes = Q_Image::getSizes('Streams/image');
+		}
+		return $this->iconUrl(end($sizes));
+	}
+
+	/**
 	 * @method metas
 	 * @param {array} $options You can use these to override the default places to look for values
 	 * @param {string} [$options.icon] The name of an attribute that contains the icon url prefix
@@ -3297,23 +3331,19 @@ class Streams_Stream extends Base_Streams_Stream
 	 */
 	function metas($options = array())
 	{
-		if (!empty($options['iconFile'])) {
-			$iconFile = $options['iconFile'];
-		} else {
-			try {
-				$sizes = Q_Image::getSizes($this->type, $maxStretch);
-			} catch (Exception $e) {
-				$sizes = Q_Image::getSizes('Streams/image', $maxStretch);
-			}
-			$iconFile = end($sizes);
-		}
 		$maxLength = Q_Config::get('Streams', 'meta', 'description', 'maxLength', 150);
 		$description = mb_substr($this->content, 0, $maxLength);
 		if (strlen($this->content) > $maxLength) {
 			$description .= '...';
 		}
 		$description = preg_replace("/(\r?\n){2,}/", " ", $description);
-		$image = Q::ifset($options, 'icon', $this->iconUrl($iconFile));
+		if (isset($options['icon'])) {
+			$image = $options['icon'];
+		} else if (!empty($options['iconFile'])) {
+			$image = $this->iconUrl($options['iconFile']);
+		} else {
+			$image = $this->previewImageUrl();
+		}
 		$title = Q::ifset($options, 'title', $this->title);
 		$description = Q::ifset($options, 'description', $description);
 		$keywords = $this->getAttribute('keywords') ?: Q::ifset($this, 'keywords', null);
