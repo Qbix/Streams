@@ -438,6 +438,27 @@
 	.Streams_userChooser_results a.Q_selected { background: #444; color: white; }
 }
 .Streams_userChooser_hidden { display: none; }
+.Streams_userChooser_results a.Streams_userChooser_detailed { display: flex !important; align-items: center; white-space: nowrap; }
+.Streams_userChooser_detailed > img { flex: none; }
+.Streams_userChooser_detailed > span:not(.Streams_userChooser_pills) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; margin-inline-end: 8px; }
+.Streams_userChooser_detailed > .Streams_userChooser_flag { flex: none !important; }
+.Streams_userChooser_pills {
+	flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; gap: 4px; padding-inline-end: 6px;
+	/* pills that don't fit fade out instead of being cut */
+	-webkit-mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+	mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+}
+[dir=rtl] .Streams_userChooser_pills {
+	-webkit-mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
+	mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
+}
+/* translucent gray over whatever the list's background is, with its text color */
+.Streams_userChooser_pill { flex: none; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; background: rgba(128, 128, 128, 0.3); color: inherit; }
+.Streams_userChooser_pill.Streams_userChooser_mutual {
+	/* the colors the app uses for selected interests */
+	background: var(--interests-bg-selected, var(--accent, #cfe0f2));
+	color: var(--interests-text-selected-color, var(--on-accent, #000));
+}
 
 /* Streams subcription tool */
 .streams_subscription_container { width: 347px; }

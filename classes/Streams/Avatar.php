@@ -24,6 +24,53 @@ class Streams_Avatar extends Base_Streams_Avatar
 	}
 
 	/**
+	 * Which of these people let $asUserId see their list of interests.
+	 * One query finds anyone with special access rules. Only they, and people
+	 * whose list is not public, are checked one at a time.
+	 * @method whoseInterestsAreVisible
+	 * @static
+	 * @private
+	 * @param {string} $asUserId
+	 * @param {array} $userIds
+	 * @param {array} $public Public streams by publisherId and name,
+	 *  as returned by Streams::relatedPublic()
+	 * @return {array} the user ids
+	 */
+	private static function whoseInterestsAreVisible($asUserId, $userIds, $public)
+	{
+		if (!$userIds) {
+			return array();
+		}
+		$name = 'Streams/user/interests';
+		// the same rows that Streams::calculateAccess() would look at
+		$accesses = Streams_Access::select()->where(array(
+			'publisherId' => array_merge($userIds, array('')),
+			'streamName' => array($name, 'Streams/category*'),
+			'ofUserId' => $asUserId ? array('', $asUserId) : ''
+		))->fetchDbRows();
+		$special = array();
+		foreach ($accesses as $access) {
+			$special[$access->publisherId] = true;
+		}
+		$visible = array();
+		foreach ($userIds as $userId) {
+			$stream = isset($public[$userId][$name]) ? $public[$userId][$name] : null;
+			if ($userId === $asUserId) {
+				$visible[] = $userId;
+			} else if ($stream and !isset($special[$userId]) and !isset($special[''])
+			and empty($stream->inheritAccess) and empty($stream->closedTime)) {
+				$visible[] = $userId;
+			} else {
+				$s = Streams_Stream::fetch($asUserId, $userId, $name);
+				if ($s and $s->testReadLevel('relations')) {
+					$visible[] = $userId;
+				}
+			}
+		}
+		return $visible;
+	}
+
+	/**
 	 * Retrieve avatars for one or more publishers as displayed to a particular user.
 	 * 
 	 * @method fetch
@@ -63,6 +110,134 @@ class Streams_Avatar extends Base_Streams_Avatar
 		return $return_one
 			? ($avatars ? reset($avatars) : null)
 			: $avatars;
+	}
+
+	/**
+	 * Extra information to show next to people, for example in the results
+	 * of the Streams/userChooser tool. Streams adds their interests. Other plugins
+	 * add to the result with a "Streams/Avatar/details" after hook, which receives
+	 * "asUserId", "userIds" and "options", and the result by reference.
+	 * @method details
+	 * @static
+	 * @param {string} $asUserId Who is looking, or "" if nobody is logged in
+	 * @param {array} $userIds The people being shown
+	 * @param {array} [$options=array()]
+	 * @param {boolean} [$options.interests] Include interests, as "pills"
+	 * @param {array} [$options.userIds] More people to include, for example
+	 *  ones the client already has avatars for
+	 * @return {array} of $userId => array of details
+	 */
+	static function details($asUserId, $userIds, $options = array())
+	{
+		$more = Q::ifset($options, 'userIds', array());
+		if (is_array($more)) {
+			$userIds = array_merge($userIds, array_filter($more, 'is_string'));
+		}
+		$max = Q_Config::get('Streams', 'userChooser', 'maxDetails', 50);
+		$userIds = array_slice(array_values(array_unique($userIds)), 0, $max);
+		$details = array();
+		if (!$userIds) {
+			return $details;
+		}
+		if (filter_var(Q::ifset($options, 'interests', false), FILTER_VALIDATE_BOOLEAN)) {
+			foreach (self::interestPills($asUserId, $userIds) as $userId => $pills) {
+				$details[$userId]['pills'] = $pills;
+			}
+		}
+		Q::event(
+			'Streams/Avatar/details',
+			@compact('asUserId', 'userIds', 'options'),
+			'after', false, $details
+		);
+		return $details;
+	}
+
+	/**
+	 * Each person's interests, in the order their categories are listed,
+	 * only for those whose list of interests $asUserId is allowed to see.
+	 * Interests shared with $asUserId are marked "mutual", and are kept first
+	 * when there are more than the Streams/userChooser/interests/limit.
+	 * @method interestPills
+	 * @static
+	 * @param {string} $asUserId
+	 * @param {array} $userIds
+	 * @return {array} of $userId => array(array("title", "category", "mutual"))
+	 */
+	static function interestPills($asUserId, $userIds)
+	{
+		$name = 'Streams/user/interests';
+		list($relations, $streams) = Streams::relatedPublic(
+			$asUserId ? array_values(array_unique(array_merge($userIds, array($asUserId)))) : $userIds,
+			$name, 'Streams/interests'
+		);
+		$listed = array();
+		foreach ($relations as $r) {
+			$listed[$r->toPublisherId] = true;
+		}
+		$visible = self::whoseInterestsAreVisible(
+			$asUserId,
+			array_values(array_intersect($userIds, array_keys($listed))),
+			$streams
+		);
+		if (!$visible) {
+			return array();
+		}
+		$related = $mine = array();
+		foreach ($relations as $r) {
+			$key = $r->fromPublisherId . "\t" . $r->fromStreamName;
+			$parts = explode('/', $r->fromStreamName);
+			if ($r->toPublisherId === $asUserId) {
+				$mine[$key] = true;
+			}
+			if (in_array($r->toPublisherId, $visible)) {
+				$related[$r->toPublisherId][$key] = end($parts);
+			}
+		}
+		if (!$related) {
+			return array();
+		}
+
+		$ordering = Q_Config::get('Streams', 'userChooser', 'interests', 'ordering', null);
+		if (!$ordering) {
+			$ordering = array_keys(Streams::interests(Users::communityId(), true));
+		}
+		$ranks = array_flip(array_map('mb_strtolower', $ordering));
+		$limit = (int)Q_Config::get('Streams', 'userChooser', 'interests', 'limit', 6);
+
+		$result = array();
+		foreach ($related as $userId => $keys) {
+			$pills = array();
+			foreach ($keys as $key => $fallback) {
+				list($publisherId, $streamName) = explode("\t", $key);
+				// titles look like "Languages: Hebrew", names like "Languages_Hebrew"
+				$label = isset($streams[$publisherId][$streamName])
+					? $streams[$publisherId][$streamName]->title
+					: preg_replace('/_/', ': ', $fallback, 1);
+				$parts = explode(': ', $label, 2);
+				$category = count($parts) > 1 ? $parts[0] : '';
+				$title = end($parts);
+				$pills[] = array(
+					'title' => $title,
+					'category' => $category,
+					'mutual' => $userId !== $asUserId && isset($mine[$key]),
+					'rank' => Q::ifset($ranks, mb_strtolower($category), count($ranks))
+				);
+			}
+			usort($pills, function ($a, $b) {
+				return ($b['mutual'] - $a['mutual']) ?: ($a['rank'] - $b['rank'])
+					?: strcasecmp($a['title'], $b['title']);
+			});
+			$pills = array_slice($pills, 0, $limit);
+			usort($pills, function ($a, $b) {
+				return ($a['rank'] - $b['rank']) ?: strcasecmp($a['title'], $b['title']);
+			});
+			foreach ($pills as &$pill) {
+				unset($pill['rank']);
+			}
+			unset($pill);
+			$result[$userId] = $pills;
+		}
+		return $result;
 	}
 
 	/**

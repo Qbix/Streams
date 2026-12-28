@@ -13,6 +13,11 @@
  * @param {Object} [options] this object contains function parameters
  *   @param {Q.Event} [options.onChoose] is triggered with (userId, avatar)
  *       parameters when a user is chosen
+ *   @param {Boolean} [options.interests=true] Show each person's interests next to
+ *       their name, highlighting the ones you share
+ *   @param {Object} [options.details] Extra options for what the server adds to
+ *       results. With the Places plugin, {flags: false} hides country flags, and
+ *       {flags: true} asks for them if Places/userChooser/allowFlags is set.
  *   @param {Object} [options.showResultsAnyway] Show the results even if the tool itself is hidden,
  *       this is useful if some external code is driving this tool
  *   @param {Object} [options.initialList] information for showing a list when focus is placed in textbox
@@ -96,6 +101,9 @@ Q.Tool.define("Streams/userChooser", function(o) {
 		var query = tool.$input.val();
 
 		var options = {'public': true};
+		var details = Q.extend({}, state.details);
+		details.interests = (state.interests !== false);
+		options.details = details;
 		if (state.communitiesOnly) {
 			options.communities = true;
 		}
@@ -108,12 +116,16 @@ Q.Tool.define("Streams/userChooser", function(o) {
 			var key = Q.Streams.userChooser.lsKey + "\t" + state.initialList.key;
 			var userIds = JSON.parse(localStorage.getItem(key)) || [];
 			Q.Streams.Avatar.get.all(userIds, function (params, subjects) {
-				Q.Streams.Avatar.byPrefix(tool.$input.val().toLowerCase(), function (err, avatars) {
+				// also ask for details about the people chosen recently
+				var withRecent = Q.extend({}, options, {
+					details: Q.extend({}, options.details, {userIds: userIds})
+				});
+				Q.Streams.Avatar.byPrefix(tool.$input.val().toLowerCase(), function (err, avatars, details) {
 					if (!tool.state.showResultsAnyway && !$te.is(':visible')) {
 						return false;
 					}
-					onResponse(null, Q.extend({}, subjects, avatars));
-				}, options)
+					onResponse(null, Q.extend({}, subjects, avatars), details);
+				}, withRecent)
 			});
 			lastQuery = query;
 		}
@@ -201,7 +213,7 @@ Q.Tool.define("Streams/userChooser", function(o) {
 			tool.end();
 		}
 
-		function onResponse (err, avatars) {
+		function onResponse (err, avatars, details) {
 			tool.$input.css('background-image', 'none');
 			if (err) {
 				return; // silently return
@@ -240,6 +252,7 @@ Q.Tool.define("Streams/userChooser", function(o) {
 				.on(Q.Pointer.start.eventName + ' focusin', function () {
 					tool.focusedResults = true;
 				}).appendTo(tool.$results);
+				_addDetails(result, details && details[k]);
 				if (!show) {
 					result.addClass('Q_selected');
 				}
@@ -276,6 +289,30 @@ Q.Tool.define("Streams/userChooser", function(o) {
 		}
 	};
 
+	// a flag after the name, then the pills, on one line
+	function _addDetails ($result, details) {
+		if (!details) {
+			return;
+		}
+		$result.addClass('Streams_userChooser_detailed');
+		if (details.flag) {
+			$('<span class="Streams_userChooser_flag" />')
+				.text(details.flag)
+				.attr('title', details.country || '')
+				.appendTo($result);
+		}
+		if (!Q.isEmpty(details.pills)) {
+			var $pills = $('<span class="Streams_userChooser_pills" />').appendTo($result);
+			Q.each(details.pills, function (i, pill) {
+				$('<span class="Streams_userChooser_pill" />')
+					.addClass(pill.mutual ? 'Streams_userChooser_mutual' : '')
+					.text(pill.title)
+					.attr('title', pill.category ? pill.category + ': ' + pill.title : pill.title)
+					.appendTo($pills);
+			});
+		}
+	}
+
 	$(window).on('blur', tool.end.bind(this));
 
 	tool.$input.on('blur', function (event) {
@@ -307,6 +344,8 @@ Q.Tool.define("Streams/userChooser", function(o) {
 	delay: 500,
 	placeholder: Q.text.Streams.userChooser.Placeholder,
 	communitiesOnly: false,
+	interests: true,
+	details: {},
 	resultsHeight: "auto",
 	exclude: {},
 	initialList: {

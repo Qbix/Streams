@@ -51,6 +51,11 @@ function Streams_avatar_response()
 	}
 
 	$avatars = Db::exportArray($avatars);
+	if (isset($prefix) and !empty($_REQUEST['details'])) {
+		Q_Response::setSlot('details', Streams_Avatar::details(
+			$asUserId, array_keys($avatars), (array)$_REQUEST['details']
+		));
+	}
 	if (isset($batch)) {
 		$result = array();
 		foreach ($userIds as $userId) {

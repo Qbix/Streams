@@ -96,7 +96,7 @@ class Streams_Invite extends Base_Streams_Invite
 		$clickOrTap = Q_Text::clickOrTap(false);
 		$ClickOrTap = Q_Text::clickOrTap(true);
 		$buttonClass = 'Streams_invite_accept_button';
-		$html = Q_Handlebars::render($html, @compact(
+		$html = Q_Handlebars::renderSource($html, @compact(
 			'stream', 'clickOrTap', 'ClickOrTap'
 		));
 		$key = 'Streams_Invite_possibleNotice';
@@ -439,6 +439,40 @@ class Streams_Invite extends Base_Streams_Invite
 		return $invite;
 	}
 	
+	/**
+	 * Whether the current request comes from something that fetches links
+	 * automatically, such as the link previews in messengers and social
+	 * networks or a search crawler. Following an invite link logs the invited
+	 * user in, so these must not be treated as the invited person.
+	 * Categories come from Q_Request::isBot() and can be configured in
+	 * Streams/invites/preview/categories.
+	 * @method isPreviewBot
+	 * @static
+	 * @param {string} [$userAgent=null] Override the request's user agent
+	 * @return {boolean}
+	 */
+	static function isPreviewBot($userAgent = null)
+	{
+		if (!isset($userAgent)) {
+			$userAgent = Q::ifset($_SERVER, 'HTTP_USER_AGENT', '');
+		}
+		$bot = Q_Request::isBot($userAgent);
+		$categories = Q_Config::get(
+			'Streams', 'invites', 'preview', 'categories',
+			array('social', 'search', 'seo', 'ai')
+		);
+		if (!$bot or !in_array($bot['category'], $categories)) {
+			return false;
+		}
+		// The in-app browsers of these apps name the app in their user agent,
+		// and there is a real person using them.
+		if (in_array($bot['match'], array('Snapchat', 'Viber/'))
+		and strpos($userAgent, 'Mobile') !== false) {
+			return false;
+		}
+		return true;
+	}
+
 	/**
 	 * Generate a unique token that can be used for invites
 	 * @method generateToken

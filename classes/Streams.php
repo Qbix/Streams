@@ -706,6 +706,42 @@ abstract class Streams extends Base_Streams
 	}
 	
 	/**
+	 * The relations to a stream with the same name under each of many publishers,
+	 * followed by one query for the public streams on both ends of them.
+	 * Like fetchPublicStreams(), it does not check access control, so a stream
+	 * that is not public is simply missing from the result.
+	 * Unlike Streams::related(), it can take many publishers at once.
+	 * @method relatedPublic
+	 * @static
+	 * @param {array} $toPublisherIds The publishers of the category streams
+	 * @param {string} $toStreamName The name of each category stream
+	 * @param {string} $type The type of relation
+	 * @return {array} array($relations, $streams), where $relations are the
+	 *  Streams_RelatedTo rows and $streams is indexed by $publisherId => $name,
+	 *  containing both category streams and related streams that are public.
+	 */
+	static function relatedPublic($toPublisherIds, $toStreamName, $type)
+	{
+		if (!$toPublisherIds) {
+			return array(array(), array());
+		}
+		$relations = Streams_RelatedTo::select()->where(array(
+			'toPublisherId' => $toPublisherIds,
+			'toStreamName' => $toStreamName,
+			'type' => $type
+		))->fetchDbRows();
+		if (!$relations) {
+			return array(array(), array());
+		}
+		$names = array();
+		foreach ($relations as $r) {
+			$names[$r->toPublisherId][$r->toStreamName] = $r->toStreamName;
+			$names[$r->fromPublisherId][$r->fromStreamName] = $r->fromStreamName;
+		}
+		return array($relations, self::fetchPublicStreams($names));
+	}
+
+	/**
 	 * Fetches one stream from the database.
 	 * Only here for backward compatibility. @see Streams_Stream::fetch();
 	 * @method fetchOne

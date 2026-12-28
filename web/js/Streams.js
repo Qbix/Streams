@@ -4260,14 +4260,18 @@ Avatar.get.onError = new Q.Event();
  *   @param {Boolean} [options.public=false] If true, also gets publicly accessible names.
  *   @param {String} [options.platform] You can pass the name of platform, such as "web3", to skip users who don't have an xid on this platform
  *   @param {Boolean} [options.communities=false] If true, also gets avatars of communities
+ *   @param {Object} [options.details] Ask for extra information about each person,
+ *    such as {interests: true}. It is passed to the callback as a third parameter,
+ *    {userId: details}. See Streams_Avatar::details() on the server.
  */
 Avatar.byPrefix = function _Avatar_byPrefix (prefix, callback, options) {
 	var userId = Q.plugins.Users.loggedInUser ? Users.loggedInUser.id : "";
 	// Query avatar as userId would see it, by requesting it from the right server.
 	// If userId is empty, then we query avatars on one of the public servers.
-	var fields = Q.take(options, ['limit', 'offset', 'public', 'platform', 'communities']);
+	var fields = Q.take(options, ['limit', 'offset', 'public', 'platform', 'communities', 'details']);
 	Q.extend(fields, {prefix: prefix});
-	Q.req('Streams/avatar', ['avatars'], function (err, data) {
+	var slots = fields.details ? ['avatars', 'details'] : ['avatars'];
+	Q.req('Streams/avatar', slots, function (err, data) {
 		var msg = Q.firstErrorMessage(err, data);
 		if (msg) {
 			var args = [err, data];
@@ -4280,7 +4284,7 @@ Avatar.byPrefix = function _Avatar_byPrefix (prefix, callback, options) {
 			avatars[userId] = avatar = new Avatar(avatar);
 			Avatar.get.cache.set([userId], 0, avatar, [null, avatar]);
 		});
-		callback && callback.call(this, null, avatars);
+		callback && callback.call(this, null, avatars, data.slots.details || {});
 	}, { fields: fields });
 };
 /**

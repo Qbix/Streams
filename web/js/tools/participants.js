@@ -21,6 +21,8 @@
  *   @param {Boolean} [options.showBlanks] Whether to show blank avatars in place of remaining spots
  *   @param {Number} [options.max]
  *    The number, if any, to show in the denominator of the summary
+ *   @param {Function} [options.touchlabel] function (userId, participant) that returns
+ *     plain text to show as a touchlabel in the "See All" dialog, or nothing
  *   @param {Number} [options.maxShow=10]
  *    The maximum number of participants to fetch for display
  *   @param {Function} [options.filter]
@@ -459,12 +461,23 @@ function _continue(tool, callback) {
 					var participants = (response.slots && response.slots.participants) || {};
 					var ids = Object.keys(participants);
 					Q.each(participants, function (userId, pt) {
+						// The same touchlabel as on the strip, or else from state.touchlabel
+						// for people the strip didn't load.
+						var $strip = tool.$elements && tool.$elements[userId];
+						var label = $strip && $($strip).attr('data-touchlabel');
+						if (!label) {
+							var text = typeof state.touchlabel === 'function'
+								&& state.touchlabel.call(tool, userId, pt);
+							// touchlabels are rendered as HTML, so escape the text
+							label = text ? String(text).encodeHTML() : null;
+						}
 						// Same presentation as the strip (icon over name), just wrapped
 						// into a grid; icon bumped to 80 so it's crisp at dialog size.
 						$("<div class='Streams_participants_dialog_item' />")
 							.tool('Users/avatar', Q.extend({}, state.avatar, {
 								userId: userId, icon: 80
 							}))
+							.attr({'data-touchlabel': label, 'data-userId': userId})
 							.appendTo($list).activate();
 					});
 					offset += ids.length;
@@ -482,7 +495,13 @@ function _continue(tool, callback) {
 				// keep filling until the list overflows the dialog, then on near-bottom
 				if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) { loadMore(); }
 			}
+			// tapping someone does what tapping them on the strip would do
+			$list.on(Q.Pointer.click, '.Streams_participants_dialog_item', function () {
+				tool._tapFromDialog(this.getAttribute('data-userId'), this);
+				return false;
+			});
 			$scroll.on('scroll', Q.throttle(function () { maybeLoadMore(); updateFade(); }, 100));
+			Q.Pointer.activateTouchlabels(document.body);
 			Q.Dialogs.push({
 				emoji: '👥',
 				title: title,
@@ -491,6 +510,32 @@ function _continue(tool, callback) {
 				onActivate: function () { loadMore(); updateFade(); }
 			});
 		});
+	};
+
+	// Closes the dialog, then taps the person's avatar on the strip, so whatever
+	// handles taps there (bound on it, or delegated from the tool or the page)
+	// runs the same way. Someone the strip didn't load has their avatar from
+	// the dialog put in the strip, hidden, to receive the tap.
+	tool._tapFromDialog = function (userId, dialogElement) {
+		var element = tool.$elements && tool.$elements[userId]
+			&& tool.$elements[userId][0];
+		var isProxy = !element || !element.isConnected;
+		if (isProxy) {
+			element = dialogElement;
+			$(element).removeClass('Streams_participants_dialog_item')
+				.hide().appendTo(tool.$avatars);
+		}
+		Q.Dialogs.pop();
+		Q.Pointer.started = element;
+		Q.Pointer.canceledClick = false;
+		// handlers may use Q.Pointer.fastclick or Q.Pointer.click
+		$(element).trigger(Q.Pointer.end.eventName);
+		$(element).trigger('click');
+		if (isProxy) {
+			setTimeout(function () {
+				Q.removeElement(element, true);
+			}, 1000);
+		}
 	};
 
 	// $summary and $controls are created in refresh(), so defer binding until then.

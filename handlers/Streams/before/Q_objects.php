@@ -17,6 +17,12 @@ function Streams_before_Q_objects()
 	}
 	Q_Request::$once['Streams/before/Q_objects:alreadyExecuted'] = true;
 
+	// Link previews and crawlers get the public version of the page:
+	// no login as the invited user, and no change to the invite.
+	if (Streams_Invite::isPreviewBot()) {
+		return;
+	}
+
 	$invite = Streams_Invite::fromToken($token, true);
 	
 	// did invite expire?
@@ -193,6 +199,13 @@ function Streams_before_Q_objects_handle_inviteResponse()
 		'access' => true,
 		'subscribe' => true
 	));
+
+	// A click on Accept shows that a person received a personal invite, so the
+	// email address or mobile number it was sent to can now be marked verified.
+	// Merely fetching the link does not show that.
+	if ($invite->userId and $invite->userId === $user->id) {
+		$user->setVerified();
+	}
 }
 
 /**
