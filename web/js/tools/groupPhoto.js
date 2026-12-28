@@ -140,6 +140,7 @@
 				var $input = tool.$input.clone();
 
 				Q.Dialogs.push({
+					emoji: '✂️',
 					className: 'Q_dialog_imagepicker',
 					title: tool.text.imagepicker.cropping.title + "<br>" + Q.info.isTouchscreen ? tool.text.imagepicker.cropping.touchscreen : tool.text.imagepicker.cropping.notTouchscreen,
 					content: $input,

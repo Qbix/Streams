@@ -184,6 +184,7 @@ Q.Tool.define("Streams/image/preview", "Streams/preview", function(options, prev
 					});
 				} else if (state.defineTitle) {
 					Q.Dialogs.push({
+						emoji: '🖼️',
 						className: 'Q_dialog_stream_title',
 						title: tool.text.image.imageTitle,
 						content: "<input name='title' value='" + tool.text.image.uploadedImage + "'>",

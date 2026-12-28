@@ -177,6 +177,7 @@ Q.exports(function(Users, Streams) {
 	
 			if(options.templateName == 'Streams/templates/invite/classicDialog'){
 				dialog = Q.Dialogs.push({
+					emoji: options.emoji || '💌',
 					title: options.title || text.title,
 					className: options.className,
 					template: {
@@ -354,6 +355,7 @@ Q.exports(function(Users, Streams) {
 				});
 			} else {
 				dialog = Q.Dialogs.push({
+					emoji: options.emoji || '💌',
 					title: options.title || text.title2,
 					template: {
 						name: 'Streams/templates/invite/modernDialog',
@@ -392,6 +394,7 @@ Q.exports(function(Users, Streams) {
 							var isContactsPicker = Q.info.isCordova || ('contacts' in navigator && 'ContactsManager' in window);
 							if(isContactsPicker) {
 								Q.Dialogs.push({
+									emoji: '📇',
 									className: '',
 									title: text.chooseFromContacts,
 									content: '<div class="Streams_invite_contacts_picker">'
@@ -437,6 +440,7 @@ Q.exports(function(Users, Streams) {
 								});
 							} else {
 								Q.Dialogs.push({
+									emoji: '✉️',
 									className: '',
 									title: text.inviteViaEmailOrSms,
 									content: '<div class="Streams_invite_contacts_picker">'

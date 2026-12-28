@@ -180,6 +180,7 @@ Q.Tool.define("Streams/related/menu", ["Streams/related", "Q/tabs"], function _S
 			}
 
 			Q.Dialogs.push({
+				emoji: '🛡️',
 				title: tool.text.ModTab,
 				template: {
 					name: 'Streams/related/menu/edit',

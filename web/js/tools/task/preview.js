@@ -73,6 +73,7 @@ Q.Tool.define("Streams/task/preview", function (options) {
 									$table.append($("<tr><td>" + key + ":</td><td>" + instructions[key] + "</td></tr>"));
 								}
 								Q.Dialogs.push({
+									emoji: '⚠️',
 									'title': tool.text.task.errorsTitle,
 									'content': $table,
 									'className': 'Streams_task_errors',

@@ -248,6 +248,7 @@ Q.Tool.define("Streams/question/preview", ["Streams/preview"], function _Streams
 		var tool = this;
 
 		Q.Dialogs.push({
+			emoji: '✏️',
 			title: tool.text.EditQuestion,
 			className: "Streams_dialog_editQuestion",
 			template: {

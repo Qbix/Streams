@@ -159,6 +159,7 @@ Q.Tool.define("Streams/answer/preview", ["Streams/preview"], function _Streams_a
 		}, tool);
 
 		Q.Dialogs.push({
+			emoji: '💡',
 			title: tool.text.questions.NewAnswer,
 			className: "Streams_dialog_answer_composer",
 			template: {

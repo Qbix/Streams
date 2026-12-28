@@ -163,6 +163,7 @@ Q.Tool.define("Streams/topic/preview", ["Streams/preview"], function(options, pr
         });
 
         Q.Dialogs.push({
+            emoji: '📝',
             title: isNew ? tool.text.topic.NewTopic : tool.text.topic.UpdateTopic,
             className: "Streams_topic_preview_composer",
             template: {

@@ -46,6 +46,7 @@
 			className: "Streams_question_chat",
 			handler: function () {
 				Q.Dialogs.push({
+					emoji: '❓',
 					title: title,
 					className: "Streams_question_dialog",
 					content: $("<div>").tool("Streams/question", {

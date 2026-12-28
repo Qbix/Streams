@@ -395,6 +395,7 @@
 				};
 
 				Q.Dialogs.push({
+					emoji: '🎵',
 					className: 'Streams_dialog_audio',
 					title: "Audio",
 					template: {

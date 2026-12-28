@@ -197,6 +197,7 @@ Q.Tool.define("Streams/gallery", function (options) {
 		});
 
 		Q.Dialogs.push({
+			emoji: '🖼️',
 			title: tool.text.gallery.DialogTitle,
 			content: content,
 			apply: true,

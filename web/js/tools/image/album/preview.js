@@ -72,6 +72,7 @@
 			// rewrite Streams/preview composer
 			ps.creatable.preprocess = function (_proceed) {
 				Dialogs.push({
+					emoji: '🖼️',
 					title: toolText.DialogTitle,
 					template: {
 						name: "Streams/image/album/preview/select",

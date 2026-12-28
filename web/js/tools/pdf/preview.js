@@ -357,6 +357,7 @@
 			};
 
 			Q.Dialogs.push({
+				emoji: '📄',
 				className: 'Streams_dialog_pdf',
 				title: "PDF",
 				template: {

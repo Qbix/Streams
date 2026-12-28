@@ -243,6 +243,7 @@ Q.exports(function() {
                     break;
                 case "QR":
                     Q.Dialogs.push({
+                        emoji: '🔳',
                         className: 'Streams_invite_QR',
                         title: Q.getObject(['invite', 'dialog', 'QRtitle'], text),
                         content: 
@@ -285,6 +286,7 @@ Q.exports(function() {
                                     }
 
                                     Q.Dialogs.push({
+                                        emoji: '💌',
                                         title: title,
                                         apply: true,
                                         className: dialogClassName,
@@ -449,6 +451,7 @@ Q.exports(function() {
 
                 function _showGrantRolesDialog(callback) {
                     Q.Dialogs.push({
+                        emoji: '🎭',
                         title: text.invite.roles.title,
                         content: Q.Tool.setUpElementHTML('div', 'Users/labels', {
                             userId: communityId,
@@ -502,6 +505,7 @@ Q.exports(function() {
 
                 function _showGiveRelationshipLabelDialog(callback) {
                     Q.Dialogs.push({
+                        emoji: '🏷️',
                         title: text.invite.labels.title,
                         content: Q.Tool.setUpElementHTML('div', 'Users/labels', {
                             userId: Q.Users.loggedInUserId(),

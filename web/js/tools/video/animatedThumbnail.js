@@ -17,6 +17,7 @@
 		}
 
 		Q.Dialogs.push({
+			emoji: '🎞️',
 			title: tool.text.animatedThumbnail.CreateAnimatedThumbnail,
 			className: "Streams_video_animatedThumbnail Q_loading",
 			onActivate: function (dialog) {

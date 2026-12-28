@@ -9,6 +9,7 @@ Q.exports(function() {
 	 */
     return function Streams_Dialogs_subscription(publisherId, streamName, options) {
         Q.Dialogs.push(Q.extend(options, {
+            emoji: Q.getObject('emoji', options) || '🔔',
             url: Q.action(
                 'Streams/subscription', 
                 {

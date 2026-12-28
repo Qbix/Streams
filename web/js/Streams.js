@@ -1935,6 +1935,7 @@ Streams.setupRegisterForm = function _Streams_setupRegisterForm(identifier, json
 		Q.Text.get('Users/content', function(err, text) {
 			$("label[for=Users_agree] a", $formContent).on(Q.Pointer.click, function () {
 				Q.Dialogs.push({
+					emoji: '📜',
 					title: text.authorize.TermsTitle,
 					className: 'Users_authorize_terms',
 					fullscreen: true,
@@ -4932,6 +4933,7 @@ Q.onInit.add(function _Streams_onInit() {
 			var interval;
 			var accepted = false;
 			Q.Dialogs.push({
+				emoji: params.emoji || '💌',
 				title: params.title || Q.text.Streams.invite.dialog.YouWereInvited,
 				dialog: dialog,
 				className: 'Streams_completeInvited_dialog',

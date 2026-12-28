@@ -484,6 +484,7 @@ function _continue(tool, callback) {
 			}
 			$scroll.on('scroll', Q.throttle(function () { maybeLoadMore(); updateFade(); }, 100));
 			Q.Dialogs.push({
+				emoji: '👥',
 				title: title,
 				className: 'Streams_participants_dialog',
 				content: $scroll,
