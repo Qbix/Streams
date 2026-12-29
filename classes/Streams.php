@@ -1376,7 +1376,9 @@ abstract class Streams extends Base_Streams
 			$attributes = is_array($fields['attributes'])
 				? $fields['attributes']
 				: Q::json_decode($fields['attributes'], true); // may throw an exception
-			$stream->setAttribute($attributes);
+			// Restricted attributes (Streams/, Users/) can be set by trusted server code that
+			// skips access checks, e.g. Streams::fork() copying a stream that has Streams/private.
+			$stream->setAttribute($attributes, null, !empty($options['skipAccess']));
 		}
 
 		$accessProfileInherit = array();
