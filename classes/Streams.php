@@ -1394,15 +1394,17 @@ abstract class Streams extends Base_Streams
 
 		// extend with any config defaults for this stream type,
 		// unless caller has already provided authoritative field values (e.g. fork)
-		if (empty($options['skipTemplates'])) {
-			$fieldNames = Streams::getExtendFieldNames($stream->type);
-			$fieldNames[] = 'name';
-			foreach ($fieldNames as $fn) {
-				if (isset($fields[$fn])
-				&& $fn !== 'insertedTime'
-				&& $fn !== 'updatedTime') {
-					$stream->$fn = $fields[$fn];
-				}
+		// With skipTemplates the caller's values are authoritative: every field it gives is kept
+		// (Streams::fork() gives title, content, levels and the fork's provenance), none from config.
+		$fieldNames = empty($options['skipTemplates'])
+			? Streams::getExtendFieldNames($stream->type)
+			: array_diff(Base_Streams_Stream::fieldNames(), array('publisherId', 'attributes'));
+		$fieldNames[] = 'name';
+		foreach ($fieldNames as $fn) {
+			if (isset($fields[$fn])
+			&& $fn !== 'insertedTime'
+			&& $fn !== 'updatedTime') {
+				$stream->$fn = $fields[$fn];
 			}
 		}
 
