@@ -100,6 +100,9 @@ function Streams_stream_post($params = array())
 	$icon = null;
 	if (!empty($req['icon']) and is_array($req['icon'])) {
 		$icon = $req['icon'];
+		if (is_array($icon)) {
+			unset($icon['skipAccess']); // clients can't skip the check of where to write
+		}
 		unset($req['icon']);
 	}
 

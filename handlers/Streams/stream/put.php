@@ -99,6 +99,9 @@ function Streams_stream_put($params) {
 	// Process any icon that was posted
 	$icon = Q::ifset($fieldNames, 'icon', null);
 	if (is_array($icon)) {
+		unset($icon['skipAccess']); // clients can't skip the check of where to write
+	}
+	if (is_array($icon)) {
 		unset($fieldNames['icon']);
 		Q_Response::setSlot('icon', Q_Image::postNewImage($icon));
 	}
