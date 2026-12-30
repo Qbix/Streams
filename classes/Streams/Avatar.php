@@ -239,37 +239,74 @@ class Streams_Avatar extends Base_Streams_Avatar
 	}
 
 	/**
-	 * Like fetchByPrefix, but people who have more interests in common with
-	 * $asUserId come first. Others keep the order in which they were given.
-	 * Interests are only counted for people who let $asUserId see them.
+	 * Like fetchByPrefix, but ranked. People who have more interests in common with
+	 * $asUserId come first, then people who have any interests, then everyone else.
+	 * Within each group the order of fetchByPrefix is kept. Interests are only
+	 * counted for people who let $asUserId see them.
 	 * @method fetchByPrefixInCommon
 	 * @static
-	 * @param {string} $asUserId
+	 * @param {string} $asUserId Who is looking, or "" if nobody is logged in
 	 * @param {string} $prefix
-	 * @param {array} [$options=array()] same as for fetchByPrefix
-	 * @param {array} [$first=array()] avatars that win ties, such as contacts
-	 * @return {array} of publisherId => Streams_Avatar, at most $options.limit
+	 * @param {array} [$options=array()] Same as for fetchByPrefix.
+	 *  Streams/userChooser/interests/candidates config says how many matches
+	 *  are considered for ranking, before cutting down to the limit.
+	 * @param {array} [$first=array()] Avatars to put ahead of others of the same rank
+	 * @return {array}
 	 */
 	static function fetchByPrefixInCommon($asUserId, $prefix, $options = array(), $first = array())
 	{
 		$limit = !empty($options['limit'])
 			? (int)$options['limit']
 			: Q_Config::get('Users', 'Avatar', 'fetchByPrefix', 'limit', 100);
-		$counts = self::interestsInCommon($asUserId);
-		$avatars = $first + self::fetchByPrefix($asUserId, $prefix, $options);
+		$candidates = (int)Q_Config::get('Streams', 'userChooser', 'interests', 'candidates', 100);
+		$counts = $asUserId ? self::interestsInCommon($asUserId) : array();
+		$avatars = $first + self::fetchByPrefix($asUserId, $prefix, array_merge($options, array(
+			'limit' => max($limit, $candidates)
+		)));
 		if ($counts) {
-			// search among them too, so they aren't lost past the limit
+			// search among them too, so they aren't lost past the number of candidates
 			$avatars += self::fetchByPrefix($asUserId, $prefix, array_merge($options, array(
 				'publisherIds' => array_keys($counts),
 				'limit' => count($counts)
 			)));
-			$position = array_flip(array_keys($avatars));
-			uksort($avatars, function ($a, $b) use ($counts, $position) {
-				return (Q::ifset($counts, $b, 0) - Q::ifset($counts, $a, 0))
-					?: ($position[$a] - $position[$b]);
-			});
 		}
+		$interested = array_flip(self::whoHasInterests($asUserId, array_keys($avatars)));
+		$position = array_flip(array_keys($avatars));
+		uksort($avatars, function ($a, $b) use ($counts, $interested, $position) {
+			return (Q::ifset($counts, $b, 0) - Q::ifset($counts, $a, 0))
+				?: (isset($interested[$b]) - isset($interested[$a]))
+				?: ($position[$a] - $position[$b]);
+		});
 		return array_slice($avatars, 0, $limit, true);
+	}
+
+	/**
+	 * Which of these people have at least one interest that $asUserId can see
+	 * @method whoHasInterests
+	 * @static
+	 * @private
+	 * @param {string} $asUserId
+	 * @param {array} $userIds
+	 * @return {array} the user ids
+	 */
+	private static function whoHasInterests($asUserId, $userIds)
+	{
+		if (!$userIds) {
+			return array();
+		}
+		$name = 'Streams/user/interests';
+		$rows = Streams_RelatedTo::select('toPublisherId')->where(array(
+			'toPublisherId' => $userIds,
+			'toStreamName' => $name,
+			'type' => 'Streams/interests'
+		))->groupBy('toPublisherId')->fetchAll(PDO::FETCH_ASSOC);
+		$lists = array();
+		foreach ($rows as $row) {
+			$lists[$row['toPublisherId']] = array($name => $name);
+		}
+		return self::whoseInterestsAreVisible(
+			$asUserId, array_keys($lists), Streams::fetchPublicStreams($lists)
+		);
 	}
 
 	/**

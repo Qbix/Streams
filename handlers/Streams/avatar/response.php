@@ -12,12 +12,11 @@ function Streams_avatar_response()
 		$options = @compact('limit', 'public', 'communities', 'platform');
 		// only the userChooser asks for details, and it wants people ranked
 		$details = (array)Q::ifset($_REQUEST, 'details', array());
-		$inCommon = $asUserId
-			&& filter_var(Q::ifset($details, 'interests', false), FILTER_VALIDATE_BOOLEAN)
+		$ranked = filter_var(Q::ifset($details, 'interests', false), FILTER_VALIDATE_BOOLEAN)
 			&& !Q_Config::get('Streams', 'userChooser', 'interests', 'ignoreWhenSorting', false);
-		if ($inCommon) {
+		if ($ranked) {
 			$first = array();
-			if (!$prefix) {
+			if (!$prefix and $asUserId) {
 				$contactIds = Users_Contact::fetchUserIds($asUserId, $options);
 				if ($contactIds) {
 					$first = Streams_Avatar::fetch($asUserId, $contactIds, 'publisherId');

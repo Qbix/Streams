@@ -122,7 +122,8 @@ Q.Tool.define("Streams/userChooser", function(o) {
 			|| (starts(2, words[0]) && starts(1, words[1]));
 	}
 
-	// recently chosen people come first, newest first, then the server's order
+	// Before anything is typed, recently chosen people come first, newest first.
+	// Once they type, the server's ranking is kept.
 	function _withRecent (options, onResponse) {
 		var query = tool.$input.val().toLowerCase();
 		var userIds = _recentUserIds();
@@ -149,6 +150,16 @@ Q.Tool.define("Streams/userChooser", function(o) {
 						ordered[userId] = avatar;
 					}
 				});
+				if (query) {
+					// keep the server's order, adding recent people it didn't return
+					var ranked = Q.extend({}, avatars);
+					for (var userId in ordered) {
+						if (!ranked[userId]) {
+							ranked[userId] = ordered[userId];
+						}
+					}
+					return onResponse(null, ranked, details);
+				}
 				onResponse(null, Q.extend(ordered, avatars), details);
 			}, withRecent);
 		});
