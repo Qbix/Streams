@@ -66,6 +66,29 @@ Q.mixin(Streams_Invite, Base);
  * Add any public methods here by assigning them to Streams_Invite.prototype
  */
 
+/**
+ * Retrieve an invite by token.
+ * Node counterpart of PHP Streams_Invite::fromToken().
+ * @method fromToken
+ * @static
+ * @param {String} token
+ * @param {Function} callback Receives (err, invite)
+ */
+Streams_Invite.fromToken = function (token, callback) {
+	if (typeof callback !== 'function') {
+		return;
+	}
+	if (!token) {
+		return callback(null, null);
+	}
+	Streams.Invite.SELECT('*').where({ token: token }).limit(1).execute(function (err, rows) {
+		if (err) {
+			return callback(err);
+		}
+		callback(null, rows && rows.length ? rows[0] : null);
+	});
+};
+
  /**
   * The setUp() method is called the first time
   * an object of this class is constructed.

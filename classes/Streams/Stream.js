@@ -541,6 +541,16 @@ Sp.calculateAccess = function(asUserId, callback) {
 	this.set('adminLevel_source', public_source);
 	this.set('permissions_source', public_source);
 
+	var finish = callback;
+	callback = function (err) {
+		if (err) {
+			return finish.call(subj, err);
+		}
+		_applyInviteAccess(subj, function (inviteErr) {
+			finish.call(subj, inviteErr);
+		});
+	};
+
 	if (!asUserId) {
 		return callback.call(subj);
 	}
@@ -737,6 +747,44 @@ Sp.calculateAccess = function(asUserId, callback) {
 };
 
 /**
+ * Apply read/write/admin levels from a followed invite, matching PHP
+ * Streams_Stream::getReadLevel/getWriteLevel/getAdminLevel.
+ * @method _applyInviteAccess
+ * @private
+ * @param {Streams.Stream} stream
+ * @param {Function} callback
+ */
+function _applyInviteAccess(stream, callback) {
+	var token = stream.inviteToken;
+	if (!token) {
+		return callback.call(stream);
+	}
+	Streams.Invite.fromToken(token, function (err, invite) {
+		if (err) {
+			return callback.call(stream, err);
+		}
+		if (!invite) {
+			return callback.call(stream);
+		}
+		var fields = invite.fields || invite;
+		if (fields.publisherId != stream.fields.publisherId
+		|| fields.streamName != stream.fields.name) {
+			return callback.call(stream);
+		}
+		if (fields.readLevel >= 0) {
+			stream.set('readLevel', Math.max(stream.get('readLevel', 0), fields.readLevel));
+		}
+		if (fields.writeLevel >= 0) {
+			stream.set('writeLevel', Math.max(stream.get('writeLevel', 0), fields.writeLevel));
+		}
+		if (fields.adminLevel >= 0) {
+			stream.set('adminLevel', Math.max(stream.get('adminLevel', 0), fields.adminLevel));
+		}
+		callback.call(stream);
+	});
+}
+
+/**
  * Inherits access from any streams specified in the inheritAccess field.
  * It consists of a JSON-encoded array, containing arrays of the forms:
  * [publisherId, streamName]
@@ -811,6 +859,7 @@ Sp.inheritAccess = function (callback) {
 		var name = ia[1];
 		var accessLevels = ia[2];
 		var permissions = ia[3];
+		var fetchOptions = subj.inviteToken ? { inviteToken: subj.inviteToken } : undefined;
 		Streams.fetchOne(asUserId, publisherId, name, 
 		function (err, stream) {
 			if (err) {
@@ -879,7 +928,7 @@ Sp.inheritAccess = function (callback) {
 				stream.set('permissions_source', permissions_source);
 			}
 			pipe.fill(key)(null, true);
-		});
+		}, fetchOptions);
 	});
 };
 

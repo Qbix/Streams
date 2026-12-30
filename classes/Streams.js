@@ -1121,6 +1121,11 @@ Streams.fetch = function (asUserId, publisherId, streamName, callback, fields, o
 	}
 	fields = fields || '*';
 	options = options || {};
+	var inviteToken = options.inviteToken || null;
+	if (inviteToken) {
+		options = Q.copy(options);
+		delete options.inviteToken;
+	}
 
 	// Workspace cascade: expand publisherId to workspace stack
 	var workspaces = options.workspaces || [];
@@ -1191,6 +1196,9 @@ Streams.fetch = function (asUserId, publisherId, streamName, callback, fields, o
 			});
 		});
 		for (var i=0; i<res.length; i++) {
+			if (inviteToken) {
+				res[i].inviteToken = inviteToken;
+			}
 			res[i].calculateAccess(asUserId, p.fill(res[i].fields.name));
 		}
 	});
@@ -1215,6 +1223,7 @@ Streams.fetch = function (asUserId, publisherId, streamName, callback, fields, o
  *  You can skip this argument if you want.
  * @param {Object} [options={}]
  *  Provide additional query options like 'limit', 'offset', 'orderBy', 'where' etc.
+ *  Pass options.inviteToken to apply a followed invite's access levels.
  *  @see Db_Query_Mysql::options().
  */
 Streams.fetchOne = function (asUserId, publisherId, streamName, callback, fields, options) {
@@ -1228,6 +1237,11 @@ Streams.fetchOne = function (asUserId, publisherId, streamName, callback, fields
 		options = fields;
 		fields = '*';
 	}
+	var inviteToken = options && options.inviteToken || null;
+	if (inviteToken) {
+		options = Q.copy(options);
+		delete options.inviteToken;
+	}
 	Streams.Stream.SELECT('*')
 	.where({publisherId: publisherId, name: streamName})
 	.options(options)
@@ -1238,7 +1252,13 @@ Streams.fetchOne = function (asUserId, publisherId, streamName, callback, fields
 		if (!res.length) {
 		    return callback(null, null);
 		}
-		res[0].calculateAccess(asUserId, function () {
+		if (inviteToken) {
+			res[0].inviteToken = inviteToken;
+		}
+		res[0].calculateAccess(asUserId, function (accessErr) {
+			if (accessErr) {
+				return callback(accessErr);
+			}
 			if (!options || !options.withExtendClasses) {
 			    return callback.call(res[0], null, res[0]);
 			}
@@ -2045,6 +2065,7 @@ var _clientHandlers = {
 			return (typeof fn == 'function') && fn("Capability not valid", null);
 		}
 		var byUserId = client.capability.userId;
+		var inviteToken = client.capability && client.capability.inviteToken;
 		Streams.fetchOne(byUserId, publisherId, streamName, function (err, stream) {
 			if (err) {
 				return (typeof fn == 'function') && fn(err, false);
@@ -2062,7 +2083,7 @@ var _clientHandlers = {
 			stream.notifyParticipants(
 				'Streams/ephemeral', ephemeral, dontNotifyObservers, fn
 			);
-		});
+		}, inviteToken ? { inviteToken: inviteToken } : undefined);
 	},
 
 	/**
@@ -2216,6 +2237,7 @@ function _continueObserve(client, publisherId, streamName, messages, fn) {
 		return (typeof fn == 'function') && fn(null, []);
 	}
 	var byUserId = client.capability.userId;
+	var inviteToken = client.capability && client.capability.inviteToken;
 	Streams.fetchOne(byUserId || '', publisherId, streamName, function (err, stream) {
 		if (err || !stream) {
 			return (typeof fn == 'function') && fn(NotAuthorizedException);
@@ -2244,7 +2266,7 @@ function _continueObserve(client, publisherId, streamName, messages, fn) {
 			);
 			return (typeof fn == 'function') && fn(null, messages);
 		});
-	});
+	}, inviteToken ? { inviteToken: inviteToken } : undefined);
 }
 
 /**
@@ -2285,6 +2307,8 @@ function _doStreamsCheck(client, userId, data, callback) {
 	var changed = {};
 	var remaining = fetches.length;
 
+	var inviteToken = client.capability && client.capability.inviteToken;
+	var fetchOptions = inviteToken ? { inviteToken: inviteToken } : undefined;
 	Q.each(fetches, function (i, f) {
 		Streams.fetchOne(userId, f.publisherId, f.streamName, function (err, stream) {
 			if (!err && stream
@@ -2296,7 +2320,7 @@ function _doStreamsCheck(client, userId, data, callback) {
 				};
 			}
 			if (--remaining === 0) callback(changed);
-		});
+		}, fetchOptions);
 	});
 }
 
