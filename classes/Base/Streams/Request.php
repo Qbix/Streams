@@ -27,6 +27,7 @@
  * @param {string} [$fields.actions] defaults to null
  * @param {string|Db_Expression} [$fields.insertedTime] defaults to new Db_Expression("CURRENT_TIMESTAMP")
  * @param {string|Db_Expression} [$fields.expireTime] defaults to null
+ * @param {string} [$fields.extra] defaults to null
  */
 abstract class Base_Streams_Request extends Db_Row
 {
@@ -93,6 +94,12 @@ abstract class Base_Streams_Request extends Db_Row
 	/**
 	 * @property $expireTime
 	 * @type string|Db_Expression
+	 * @default null
+	 * 
+	 */
+	/**
+	 * @property $extra
+	 * @type string
 	 * @default null
 	 * 
 	 */
@@ -937,6 +944,61 @@ return array (
 	}
 
 	/**
+	 * Method is called before setting the field and verifies if value is string of length within acceptable limit.
+	 * Optionally accept numeric value which is converted to string
+	 * @method beforeSet_extra
+	 * @param {string} $value
+	 * @return {array} An array of field name and value
+	 * @throws {Exception} An exception is thrown if $value is not string or is exceedingly long
+	 */
+	function beforeSet_extra($value)
+	{
+		if (!isset($value)) {
+			return array('extra', $value);
+		}
+		if ($value instanceof Db_Expression
+               or $value instanceof Db_Range) {
+			return array('extra', $value);
+		}
+		if (!is_string($value) and !is_numeric($value))
+			throw new Exception('Must pass a string to '.$this->getTable().".extra");
+		if (mb_strlen($value) > 4095)
+			throw new Exception('Exceedingly long value being assigned to '.$this->getTable().".extra");
+		return array('extra', $value);			
+	}
+
+	/**
+	 * Returns the maximum string length that can be assigned to the extra field
+	 * @return {integer}
+	 */
+	function maxSize_extra()
+	{
+
+		return 4095;			
+	}
+
+	/**
+	 * Returns schema information for extra column
+	 * @return {array} [[typeName, displayRange, modifiers, unsigned], isNull, key, default]
+	 */
+	static function column_extra()
+	{
+
+return array (
+  0 => 
+  array (
+    0 => 'varchar',
+    1 => '4095',
+    2 => '',
+    3 => false,
+  ),
+  1 => true,
+  2 => '',
+  3 => NULL,
+);			
+	}
+
+	/**
 	 * Check if mandatory fields are set and updates 'magic fields' with appropriate values
 	 * @method beforeSave
 	 * @param {array} $value The array of fields
@@ -975,7 +1037,7 @@ return array (
 	 */
 	static function fieldNames($table_alias = null, $field_alias_prefix = null)
 	{
-		$field_names = array('publisherId', 'streamName', 'userId', 'readLevel', 'writeLevel', 'adminLevel', 'permissions', 'state', 'actions', 'insertedTime', 'expireTime');
+		$field_names = array('publisherId', 'streamName', 'userId', 'readLevel', 'writeLevel', 'adminLevel', 'permissions', 'state', 'actions', 'insertedTime', 'expireTime', 'extra');
 		$result = $field_names;
 		if (!empty($table_alias)) {
 			$temp = array();

@@ -46,4 +46,48 @@ Q.mixin(Streams_Request, Q.require('Base/Streams/Request'));
  	// overrides the Base class
  };
 
+/**
+ * @method getAllExtras
+ * @return {Object} All extras set in this request
+ */
+Streams_Request.prototype.getAllExtras = function () {
+	return this.fields.extra ? JSON.parse(this.fields.extra) : {};
+};
+
+/**
+ * @method getExtra
+ * @param {String} name The name of the extra to get
+ * @param {mixed} [defaultValue] The value to return if the extra is missing
+ * @return {mixed}
+ */
+Streams_Request.prototype.getExtra = function (name, defaultValue) {
+	var extras = this.getAllExtras();
+	return name in extras ? extras[name] : defaultValue;
+};
+
+/**
+ * @method setExtra
+ * @param {String|Object} name The name of the extra to set, or an object of them
+ * @param {mixed} [value] The value to set the extra to
+ */
+Streams_Request.prototype.setExtra = function (name, value) {
+	var extras = this.getAllExtras();
+	if (Q.isPlainObject(name)) {
+		Q.extend(extras, name);
+	} else {
+		extras[name] = value;
+	}
+	this.fields.extra = JSON.stringify(extras);
+};
+
+/**
+ * @method clearExtra
+ * @param {String} name
+ */
+Streams_Request.prototype.clearExtra = function (name) {
+	var extras = this.getAllExtras();
+	delete extras[name];
+	this.fields.extra = JSON.stringify(extras);
+};
+
 module.exports = Streams_Request;

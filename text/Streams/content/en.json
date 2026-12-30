@@ -68,6 +68,9 @@
 		}
 	},
 	"notifications": {
+		"Streams/request": "{{{call 'avatar.displayName'}}} asked for access to {{stream.fields.title}}",
+		"Streams/request/granted": "Your request was granted: {{stream.fields.title}}",
+		"Streams/request/rejected": "Your request was declined: {{stream.fields.title}}",
 		"ManageEmailSubscriptions": "manage your email subscriptions",
 		"IfUnsubscribe": "If you want to unsubscribe",
 		"changed": {

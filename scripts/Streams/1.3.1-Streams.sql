@@ -1,0 +1,1 @@
+ALTER TABLE {{prefix}}request ADD COLUMN extra VARCHAR(4095) DEFAULT NULL;

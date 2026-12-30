@@ -187,9 +187,10 @@ class Streams_Access extends Base_Streams_Access
 	 */
 	function beforeSave($value)
 	{
-		// set safe defaults
+		// set safe defaults. $value has only the fields being changed, so look at
+		// the row, or else levels which stay the same would be reset
 		foreach (array('readLevel', 'writeLevel',  'adminLevel') as $f) {
-			if (!isset($value[$f])) {
+			if (!isset($this->fields[$f])) {
 				$this->$f = -1;
 			}
 		}

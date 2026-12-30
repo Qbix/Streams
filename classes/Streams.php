@@ -5893,14 +5893,11 @@ abstract class Streams extends Base_Streams
 	
 	/**
 	 * This is for any user to request access to a stream (rather than being invited).
-	 * Each user is allowed at most one request per stream at a time.
-	 * If a request already exists, then this function returns it, even if it has
-	 * different parameters.
-	 * Otherwise, it inserts a request for upgrading access to a stream,
-	 * and schedules actions to be taken automatically if the request is granted.
-	 * It also posts a "Streams/request" message to the stream, so that someone
-	 * with the adminLevel >= invite and adequate readLevel, writeLevel and permissions
-	 * can grant the request.
+	 * Each user has at most one request per stream at a time. While it is pending,
+	 * calling this again returns it (updating its extra, if passed). A request which
+	 * was granted, rejected or has expired is replaced by a new pending one.
+	 * Posts a "Streams/request" message to the stream, so that someone with
+	 * adminLevel >= invite can grant or reject it.
 	 * @method request
 	 * @static
 	 * @param {string} $publisherId The id of the stream publisher
@@ -5913,77 +5910,83 @@ abstract class Streams extends Base_Streams
 	 *  @param {string|integer} [$options.adminLevel] upgrade to admin level being requested
 	 *  @param {array} [$options.permissions] array of additional permissions to request
 	 *  @param {array} [$options.actions] array of actions to take automatically
-	 *    right after a request is granted, e.g. "Streams/joined" or "Streams/subscribed".
-	 *    These can be interpreted in the "after" hook for "Streams/request" event.
-	 * @return {Streams_Request} The request row that has been inserted into the database
+	 *    right after a request is granted: "Streams/join" or "Streams/subscribe".
+	 *  @param {array} [$options.extra] anything the one granting it needs to know.
+	 *    It is not put into the message, which others may be able to read.
+	 *  @param {boolean} [$options.skipMessage=false] Don't post the message
+	 * @return {Streams_Request} The request row
 	 */
 	static function request($publisherId, $streamName, $options = array())
 	{
-		// get the user id
-		if (isset($options['userId'])) {
-			$userId = $options['userId'];
-			$user = Users_User::fetch($userId);
-		} else {
-			$user = Users::loggedInUser(true);
-			$userId = $user->id;
+		$userId = isset($options['userId'])
+			? $options['userId']
+			: Users::loggedInUser(true)->id;
+
+		$existing = self::fetchRequest($publisherId, $streamName, $userId);
+		if ($existing) {
+			if ($existing->isPending()) {
+				if (isset($options['extra'])) {
+					$existing->setExtra($options['extra']);
+					$existing->save();
+				}
+				return $existing;
+			}
 		}
-		
-		// see if such a request already exists
+
+		// fetch the stream as the requesting user
+		$stream = Streams_Stream::fetch($userId, $publisherId, $streamName, true);
+
 		$request = new Streams_Request();
 		$request->publisherId = $publisherId;
 		$request->streamName = $streamName;
 		$request->userId = $userId;
-		if ($request->retrieve()) {
-			return $request;
+		foreach (array('readLevel', 'writeLevel', 'adminLevel') as $level) {
+			if (isset($options[$level])) {
+				$method = 'numeric' . ucfirst($level);
+				$request->$level = Streams_Stream::$method($options[$level]);
+			}
 		}
-		
-		// fetch the stream as the logged-in user
-		$stream = Streams_Stream::fetch($userId, $publisherId, $streamName, true);
-
-		// process any requested levels
-		$readLevel = isset($options['readLevel']) ? $options['readLevel'] : null;
-		if (isset($readLevel)) {
-			$request->readLevel = Streams_Stream::numericReadLevel($readLevel);
+		foreach (array('permissions', 'actions') as $field) {
+			if (!isset($options[$field])) {
+				continue;
+			}
+			if (!is_array($options[$field])) {
+				throw new Q_Exception_WrongType(array('field' => $field, 'type' => 'array'));
+			}
+			$request->$field = Q::json_encode($options[$field]);
 		}
-		$writeLevel = isset($options['writeLevel']) ? $options['writeLevel'] : null;
-		if (isset($writeLevel)) {
-			$request->writeLevel = Streams_Stream::numericWriteLevel($writeLevel);
+		if (isset($options['extra'])) {
+			$request->setExtra($options['extra']);
 		}
-		$adminLevel = isset($options['adminLevel']) ? $options['adminLevel'] : null;
-		if (isset($adminLevel)) {
-			$request->adminLevel = Streams_Stream::numericAdminLevel($adminLevel);
-		}
-		$permissions = isset($options['permissions']) ? $options['permissions'] : null;
-		if (!is_array($permissions)) {
-			throw new Q_Exception_WrongValue(array(
-				'field' => 'permissions', 
-				'range' => 'array'
-			));
-		}
-		$request->permissions = Q::json_encode($permissions);
 
 		// calculate expireTime
 		$duration = Streams_Stream::getConfigField($stream->type, array("request", "duration"), false);
-		$request->expireTime = $duration ? strtotime("+$duration seconds") : null;
-		
-		// fill out the rest of the fields
+		if ($duration) {
+			$db = Streams_Request::db();
+			$request->expireTime = $db->toDateTime($db->getCurrentTimestamp() + $duration);
+		}
 		$request->state = 'pending';
-		
+
 		/**
 		 * @event Streams/request {before}
 		 * @param {Streams_Request} request
+		 * @param {string} userId
 		 */
-		Q::event('Streams/request', @compact('userId'), 'before');
+		if (false === Q::event('Streams/request', @compact('userId', 'request'), 'before')) {
+			throw new Users_Exception_NotAuthorized();
+		}
+		if ($existing) {
+			$existing->remove(); // so that it gets a new insertedTime
+		}
 		$request->save();
-		
-		// Send Streams/request message to the stream
-		Streams_Message::post($userId, $publisherId, $streamName, array(
-			'type' => 'Streams/request',
-			'instructions' => Q::take($request->fields, array(
-				'readLevel', 'writeLevel', 'adminLevel', 'expireTime', 'state'
-			))
-		), true);
-			
+
+		if (empty($options['skipMessage'])) {
+			Streams_Message::post($userId, $publisherId, $streamName, array(
+				'type' => 'Streams/request',
+				'instructions' => self::requestInstructions($request)
+			), true);
+		}
+
 		/**
 		 * @event Streams/request {after}
 		 * @param {Streams_Request} request
@@ -5992,7 +5995,183 @@ abstract class Streams extends Base_Streams
 
 		return $request;
 	}
-	
+
+	/**
+	 * Get a user's request for access to a stream
+	 * @method fetchRequest
+	 * @static
+	 * @return {Streams_Request|null}
+	 */
+	static function fetchRequest($publisherId, $streamName, $userId)
+	{
+		$request = new Streams_Request();
+		$request->publisherId = $publisherId;
+		$request->streamName = $streamName;
+		$request->userId = $userId;
+		return $request->retrieve(null, false, array('ignoreCache' => true))
+			? $request
+			: null;
+	}
+
+	/**
+	 * Grant a pending request. Gives the user the levels and permissions they asked
+	 * for (never lowering what they were given before), runs the request's actions,
+	 * and posts a "Streams/request/granted" message.
+	 * @method grantRequest
+	 * @static
+	 * @param {string} $publisherId
+	 * @param {string} $streamName
+	 * @param {string} $userId Who made the request
+	 * @param {array} [$options=array()]
+	 *  @param {string} [$options.asUserId=Users::loggedInUser()->id] Who is granting it.
+	 *    They need adminLevel >= invite, and can't give more than they have.
+	 *  @param {boolean} [$options.skipAccess=false] Don't check any of that
+	 *  @param {boolean} [$options.skipMessage=false] Don't post the message
+	 * @return {Streams_Request}
+	 */
+	static function grantRequest($publisherId, $streamName, $userId, $options = array())
+	{
+		list($request, $stream, $asUserId) = self::answerableRequest(
+			$publisherId, $streamName, $userId, $options
+		);
+		$levels = array();
+		foreach (array('readLevel', 'writeLevel', 'adminLevel') as $level) {
+			if (isset($request->$level)) {
+				$levels[$level] = (int)$request->$level;
+			}
+		}
+		$permissions = $request->permissions ? json_decode($request->permissions, true) : array();
+		if (empty($options['skipAccess'])) {
+			foreach ($levels as $level => $value) {
+				$method = 'test' . ucfirst($level);
+				if (!$stream->$method($value)) {
+					throw new Users_Exception_NotAuthorized();
+				}
+			}
+			foreach ($permissions as $permission) {
+				if (!$stream->testPermission($permission)) {
+					throw new Users_Exception_NotAuthorized();
+				}
+			}
+		}
+
+		/**
+		 * @event Streams/request/grant {before}
+		 * @param {Streams_Request} request
+		 * @param {string} asUserId
+		 */
+		if (false === Q::event('Streams/request/grant', @compact('request', 'asUserId'), 'before')) {
+			throw new Users_Exception_NotAuthorized();
+		}
+
+		if ($levels or $permissions) {
+			$access = new Streams_Access();
+			$access->publisherId = $publisherId;
+			$access->streamName = $streamName;
+			$access->ofUserId = $userId;
+			$access->ofContactLabel = '';
+			$access->ofParticipantRole = '';
+			if (!$access->retrieve(null, false, array('ignoreCache' => true))) {
+				// negative levels are ignored
+				$access->readLevel = $access->writeLevel = $access->adminLevel = -1;
+			}
+			foreach ($levels as $level => $value) {
+				$access->$level = max((int)$access->$level, $value);
+			}
+			if ($permissions) {
+				$previous = $access->permissions ? json_decode($access->permissions, true) : array();
+				$access->permissions = Q::json_encode(
+					array_values(array_unique(array_merge($previous, $permissions)))
+				);
+			}
+			$access->grantedByUserId = $asUserId;
+			$access->save();
+		}
+
+		$request->state = 'granted';
+		$request->save();
+
+		$actions = $request->actions ? json_decode($request->actions, true) : array();
+		if (in_array('Streams/join', $actions)) {
+			$stream->join(array('userId' => $userId, 'skipAccess' => true));
+		}
+		if (in_array('Streams/subscribe', $actions)) {
+			$stream->subscribe(array('userId' => $userId, 'skipAccess' => true));
+		}
+
+		if (empty($options['skipMessage'])) {
+			Streams_Message::post($asUserId, $publisherId, $streamName, array(
+				'type' => 'Streams/request/granted',
+				'instructions' => self::requestInstructions($request)
+			), true);
+		}
+
+		/**
+		 * @event Streams/request/grant {after}
+		 */
+		Q::event('Streams/request/grant', @compact('request', 'asUserId'), 'after');
+
+		return $request;
+	}
+
+	/**
+	 * Reject a pending request, and post a "Streams/request/rejected" message.
+	 * The user may ask again, unless a "Streams/request" before hook says no.
+	 * @method rejectRequest
+	 * @static
+	 * @param {string} $publisherId
+	 * @param {string} $streamName
+	 * @param {string} $userId Who made the request
+	 * @param {array} [$options=array()] Same as for grantRequest
+	 * @return {Streams_Request}
+	 */
+	static function rejectRequest($publisherId, $streamName, $userId, $options = array())
+	{
+		list($request, $stream, $asUserId) = self::answerableRequest(
+			$publisherId, $streamName, $userId, $options
+		);
+		$request->state = 'rejected';
+		$request->save();
+
+		if (empty($options['skipMessage'])) {
+			Streams_Message::post($asUserId, $publisherId, $streamName, array(
+				'type' => 'Streams/request/rejected',
+				'instructions' => self::requestInstructions($request)
+			), true);
+		}
+		Q::event('Streams/request/reject', @compact('request', 'asUserId'), 'after');
+
+		return $request;
+	}
+
+	private static function answerableRequest($publisherId, $streamName, $userId, $options)
+	{
+		$asUserId = isset($options['asUserId'])
+			? $options['asUserId']
+			: Users::loggedInUser(true)->id;
+		$stream = Streams_Stream::fetch($asUserId, $publisherId, $streamName, true);
+		if (empty($options['skipAccess']) and !$stream->testAdminLevel('invite')) {
+			throw new Users_Exception_NotAuthorized();
+		}
+		$request = self::fetchRequest($publisherId, $streamName, $userId);
+		if (!$request or !$request->isPending()) {
+			throw new Q_Exception_MissingRow(array(
+				'table' => 'pending request',
+				'criteria' => "from user $userId"
+			));
+		}
+		return array($request, $stream, $asUserId);
+	}
+
+	private static function requestInstructions($request)
+	{
+		$result = array('userId' => $request->userId);
+		foreach (array('readLevel', 'writeLevel', 'adminLevel', 'expireTime', 'state') as $field) {
+			$result[$field] = isset($request->$field) ? $request->$field : null;
+		}
+		return $result;
+	}
+
 	/**
 	 * Closes a stream, which prevents anyone from posting messages to it
 	 * unless they have WRITE_LEVEL >= "close". Also attempts to remove
