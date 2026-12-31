@@ -296,6 +296,11 @@ function _postOnSqlite(f, callback) {
 			};
 		});
 		var posted = post.immediate();
+		if (!posted.stream || !posted.message) {
+			// report it, rather than emit a message that doesn't exist and crash
+			throw new Q.Exception("Streams.Message.post: could not read back "
+				+ f.type + " on " + f.publisherId + " " + f.streamName);
+		}
 		stream = Streams.Stream.construct(posted.stream, true);
 		message = Streams.Message.construct(posted.message);
 	} catch (err) {
