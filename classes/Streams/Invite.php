@@ -410,6 +410,33 @@ class Streams_Invite extends Base_Streams_Invite
 	}
 
 	/**
+	 * Whether following this invite's link may sign a logged-out visitor in
+	 * as its invited user: only while the invite is pending and has not
+	 * expired, by its expireTime (database clock) or its "expires" extra.
+	 * An accepted, declined, forwarded, claimed or expired invite's token
+	 * must not work as a password for that user.
+	 * @method maySignIn
+	 * @return {boolean}
+	 */
+	function maySignIn()
+	{
+		if ($this->state !== 'pending') {
+			return false;
+		}
+		if (isset($this->expireTime)) {
+			$ts = self::db()->select("CURRENT_TIMESTAMP")->fetchAll(PDO::FETCH_NUM);
+			if ($this->expireTime < $ts[0][0]) {
+				return false;
+			}
+		}
+		$expires = $this->getExtra('expires');
+		if ($expires and $expires <= time()) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
 	 * Retrieves invite
 	 * @method getInvite
 	 * @static
@@ -419,6 +446,16 @@ class Streams_Invite extends Base_Streams_Invite
 	 */
 	static function fromToken ($token, $throwIfMissing = false) {
 		if (empty($token)) {
+			return null;
+		}
+		if (!is_string($token)) {
+			// an array or number from a request field is never a token
+			if ($throwIfMissing) {
+				throw new Q_Exception_MissingRow(array(
+					'table' => 'Invite',
+					'criteria' => 'with that token'
+				));
+			}
 			return null;
 		}
 		if (!empty(self::$cache['fromToken'][$token])) {
