@@ -43,9 +43,15 @@ function Streams_after_Users_Total_saveExecute($params)
 	list($fromPub, $fromName, $relType, $toPub, $toName) = $parts;
 
 	try {
-		Streams::updateRelation($fromPub, $fromName, $relType,
-			$toPub, $toName, array('weight' => $total->value));
-	} catch (Exception $e) {
+		// Rank by the accumulated weight of the votes. Users_Total.value is
+		// the weighted average of the values cast, so with votes of value 1
+		// it stays 1 however many people vote, and nothing would rank.
+		// The other relations keep their weights (adjustWeights 0): votes
+		// rank, they don't shuffle.
+		Streams::updateRelation($toPub, $toPub, $toName, $relType,
+			$fromPub, $fromName, $total->weightTotal, 0,
+			array('skipAccess' => true));
+	} catch (Q_Exception_MissingRow $e) {
 		// Relation may not yet exist (vote cast before relate); ignore.
 		// Once the relation is created the next vote will succeed.
 	}
