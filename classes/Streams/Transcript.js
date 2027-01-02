@@ -93,6 +93,11 @@ Transcript.process = async function (session, chunk, Q, Users) {
         session.transcriptBufferMap.set(chunk.latestFinalAt, entry)
         session.transcriptBuffer.push(entry);
     }
+
+    // Interim chunks only update the entry above. As documented, nothing is
+    // recorded or announced until the speaker finishes the sentence; before,
+    // every partial was posted as a final Streams/transcript message.
+    if (!chunk.isFinal) return null;
     
     /* if (session.transcriptBuffer.length > 8) {
         session.transcriptBuffer.shift();
