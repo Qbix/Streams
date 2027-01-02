@@ -54,6 +54,11 @@ function Streams_after_Q_file_save($params)
 		$stream->setAttribute("Streams.videoUrl", $url);
 		$stream->changed();
 
+		// Without a cloud video account the file stays here. Before, making Q_Video threw, and the upload failed
+		$provider = Q::ifset(Q_Config::get('Q', 'video', 'cloud', 'upload', 'providers', array()), 0, null);
+		if (!$provider or !Q_Config::get('Q', 'video', 'cloud', 'upload', $provider, 'key', null)) {
+			return;
+		}
 		$qVideo = new Q_Video();
 		//$qVideo->convert($filename, compact("stream"));
 		if ($qVideo->upload($filename, compact("stream"))) {
