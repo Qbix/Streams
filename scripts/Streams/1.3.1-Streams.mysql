@@ -1,0 +1,2 @@
+-- Room for larger stream attributes (the models accept up to 16,000 characters).
+ALTER TABLE {{prefix}}stream MODIFY attributes TEXT NULL;
