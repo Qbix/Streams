@@ -313,7 +313,8 @@
 								},
 								file: {
 									data: this.result,
-									audio: true
+									audio: true,
+									name: file.name
 								}
 							};
 
@@ -492,7 +493,10 @@
 
 								function processRecording(dataBlob) {
 									state.file = dataBlob;
-									state.file.name = "audio.mp3";
+									// Name it by what the recorder made (an MP3 encoder, or the browser's
+									// own MediaRecorder: WebM, Ogg or MP4), so it is served as what it is.
+									var ext = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3' }[String(dataBlob.type || '').split(';')[0]] || 'mp3';
+									state.file.name = "audio." + ext;
 									Q.handle(_process, mainDialog);
 								}
 								

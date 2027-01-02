@@ -19,7 +19,8 @@ function Streams_after_Q_file_save($params)
 	$url = str_replace('\\', '/', $url);
 	$stream->setAttribute('Q.file.url', $url);
 	$stream->setAttribute('Q.file.size', $size);
-	if ($audio) {
+	// getID3 is optional: without it the player reads the duration from the file itself.
+	if ($audio and class_exists('Audio_getID3')) {
 		$getID3 = new Audio_getID3;
 		$meta = $getID3->analyze($filename);
 		$bitrate = Q::ifset($meta, 'audio', 'bitrate', 128000);
@@ -48,8 +49,8 @@ function Streams_after_Q_file_save($params)
 		$stream->save();
 	}
 
-	// video files handler
-	if (preg_match("/^video/", $mimeType)) {
+	// video files handler. Recorded audio in WebM is detected as video, so audio is left alone.
+	if (preg_match("/^video/", $mimeType) and !$audio) {
 		// copy Q.file.save attribute to videoUrl attribute to know that video
 		$stream->setAttribute("Streams.videoUrl", $url);
 		$stream->changed();

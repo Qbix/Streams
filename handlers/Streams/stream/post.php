@@ -210,7 +210,10 @@ function Streams_stream_post($params = array())
 	$file = null;
 	if (!empty($req['file']) and is_array($req['file'])) {
 		$file = $req['file'];
-		$file["name"] = $req["title"];
+		// The file keeps its own name (and so its extension) when it has one; the title is for people.
+		if (empty($file['name']) or !preg_match('/^[\w .-]{1,200}\.[A-Za-z0-9]{1,8}$/', $file['name'])) {
+			$file["name"] = $req["title"];
+		}
 		unset($req['file']);
 
 		if (empty($file['path'])) {
